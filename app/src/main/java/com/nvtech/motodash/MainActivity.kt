@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.drawable.Drawable
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -20,15 +21,20 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import android.widget.ArrayAdapter
+import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.GridView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -47,8 +53,8 @@ import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.location.modes.RenderMode
-import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
@@ -65,17 +71,21 @@ import java.util.Locale
 import kotlin.concurrent.thread
 
 data class PlaceSuggestion(val label: String, val lat: Double, val lon: Double)
+data class AppEntry(val label: String, val packageName: String, val icon: Drawable)
 
 class MainActivity : AppCompatActivity(), LocationListener {
 
     private lateinit var layoutDashboard: LinearLayout
-    private lateinit var layoutSetup: LinearLayout
+    private lateinit var layoutSetup: ScrollView
+    private lateinit var layoutAppsDrawer: LinearLayout
     private lateinit var layoutRouteBar: LinearLayout
     private lateinit var layoutTripStats: LinearLayout
 
     private lateinit var tvGreeting: TextView
     private lateinit var tvVehicleInfo: TextView
+    private lateinit var tvSetupTitle: TextView
     private lateinit var tvSpeed: TextView
+    private lateinit var tvSpeedUnit: TextView
     private lateinit var tvGpsStatus: TextView
     private lateinit var tvBattery: TextView
     private lateinit var tvWeather: TextView
@@ -94,8 +104,11 @@ class MainActivity : AppCompatActivity(), LocationListener {
     private lateinit var etPlate: EditText
     private lateinit var etDestination: EditText
     private lateinit var lvSuggestions: ListView
+    private lateinit var gvApps: GridView
+    private lateinit var btnSearchRoute: Button
     private lateinit var btnClearRoute: Button
     private lateinit var btnStartNavigation: Button
+    private lateinit var btnSaveProfile: Button
 
     private lateinit var mapView: MapView
     private var mapLibreMap: MapLibreMap? = null
@@ -110,6 +123,10 @@ class MainActivity : AppCompatActivity(), LocationListener {
     private var maxSpeedKmh: Int = 0
     private var lastWeatherFetchMs: Long = 0L
     private var lastRoadFetchMs: Long = 0L
+    private var installedApps: List<AppEntry> = emptyList()
+
+    private var accentColorHex: String = "#FF2E2E"
+    private var mapStyleUrl: String = "https://tiles.openfreemap.org/styles/liberty"
 
     private val searchHandler = Handler(Looper.getMainLooper())
     private var searchRunnable: Runnable? = null
@@ -147,12 +164,15 @@ class MainActivity : AppCompatActivity(), LocationListener {
 
         layoutDashboard = findViewById(R.id.layoutDashboard)
         layoutSetup = findViewById(R.id.layoutSetup)
+        layoutAppsDrawer = findViewById(R.id.layoutAppsDrawer)
         layoutRouteBar = findViewById(R.id.layoutRouteBar)
         layoutTripStats = findViewById(R.id.layoutTripStats)
 
         tvGreeting = findViewById(R.id.tvGreeting)
         tvVehicleInfo = findViewById(R.id.tvVehicleInfo)
+        tvSetupTitle = findViewById(R.id.tvSetupTitle)
         tvSpeed = findViewById(R.id.tvSpeed)
+        tvSpeedUnit = findViewById(R.id.tvSpeedUnit)
         tvGpsStatus = findViewById(R.id.tvGpsStatus)
         tvBattery = findViewById(R.id.tvBattery)
         tvWeather = findViewById(R.id.tvWeather)
@@ -171,15 +191,25 @@ class MainActivity : AppCompatActivity(), LocationListener {
         etPlate = findViewById(R.id.etPlate)
         etDestination = findViewById(R.id.etDestination)
         lvSuggestions = findViewById(R.id.lvSuggestions)
+        gvApps = findViewById(R.id.gvApps)
+        btnSearchRoute = findViewById(R.id.btnSearchRoute)
         btnClearRoute = findViewById(R.id.btnClearRoute)
         btnStartNavigation = findViewById(R.id.btnStartNavigation)
+        btnSaveProfile = findViewById(R.id.btnSaveProfile)
 
         mapView = findViewById(R.id.mapView)
         mapView.onCreate(savedInstanceState)
         locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
-        // Tocar la barra de Trip / Máx para reiniciar el viaje
+        // Cargar preferencias de tema antes de dibujar
+        val prefs = getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        accentColorHex = prefs.getString("accent_color", "#FF2E2E") ?: "#FF2E2E"
+        mapStyleUrl = prefs.getString("map_style", "https://tiles.openfreemap.org/styles/liberty")
+            ?: "https://tiles.openfreemap.org/styles/liberty"
+        applyThemeColors()
+
+        // Tocar la barra de Trip / Máx para reiniciar
         layoutTripStats.setOnClickListener {
             tripDistanceMeters = 0.0
             maxSpeedKmh = 0
@@ -188,30 +218,38 @@ class MainActivity : AppCompatActivity(), LocationListener {
             Toast.makeText(this, "Viaje reiniciado", Toast.LENGTH_SHORT).show()
         }
 
-        mapView.getMapAsync { map ->
-            mapLibreMap = map
-            map.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
-                routeSource = GeoJsonSource(routeSourceId, FeatureCollection.fromFeatures(emptyList()))
-                style.addSource(routeSource!!)
-                val lineLayer = LineLayer(routeLayerId, routeSourceId).withProperties(
-                    PropertyFactory.lineColor(Color.parseColor("#FF2E2E")),
-                    PropertyFactory.lineWidth(7f),
-                    PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-                    PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
-                )
-                style.addLayer(lineLayer)
+        // Botones de colores de tema
+        findViewById<Button>(R.id.btnColorRed).setOnClickListener { setAccentColor("#FF2E2E") }
+        findViewById<Button>(R.id.btnColorBlue).setOnClickListener { setAccentColor("#2979FF") }
+        findViewById<Button>(R.id.btnColorGreen).setOnClickListener { setAccentColor("#1DB954") }
+        findViewById<Button>(R.id.btnColorAmber).setOnClickListener { setAccentColor("#FFB300") }
 
-                map.cameraPosition = CameraPosition.Builder()
-                    .target(LatLng(-3.2581, -79.9554))
-                    .zoom(14.0)
-                    .tilt(0.0)
-                    .build()
+        // Botones de estilo de mapa
+        findViewById<Button>(R.id.btnMapLight).setOnClickListener {
+            setMapStyleUrl("https://tiles.openfreemap.org/styles/liberty", "Mapa Claro activado")
+        }
+        findViewById<Button>(R.id.btnMapDark).setOnClickListener {
+            setMapStyleUrl("https://tiles.openfreemap.org/styles/positron", "Mapa Minimalista activado")
+        }
 
-                enableMapLocationComponent(style)
+        // Botón para establecer MotoDash como pantalla de inicio (Launcher)
+        findViewById<Button>(R.id.btnSetHomeLauncher).setOnClickListener {
+            try {
+                startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+            } catch (_: Exception) {
+                Toast.makeText(this, "Ve a Ajustes > Apps > App de inicio y elige MotoDash", Toast.LENGTH_LONG).show()
             }
         }
 
-        // Clima inicial
+        // Cajón de Apps estilo Android Auto
+        findViewById<Button>(R.id.btnOpenApps).setOnClickListener { openAppsDrawer() }
+        findViewById<Button>(R.id.btnCloseApps).setOnClickListener { layoutAppsDrawer.visibility = View.GONE }
+
+        mapView.getMapAsync { map ->
+            mapLibreMap = map
+            loadMapStyle(map)
+        }
+
         fetchWeather(-3.2581, -79.9554)
 
         etDestination.addTextChangedListener(object : TextWatcher {
@@ -237,7 +275,7 @@ class MainActivity : AppCompatActivity(), LocationListener {
             drawRouteTo(LatLng(selected.lat, selected.lon), selected.label.substringBefore(","))
         }
 
-        findViewById<Button>(R.id.btnSearchRoute).setOnClickListener {
+        btnSearchRoute.setOnClickListener {
             hideKeyboard()
             lvSuggestions.visibility = View.GONE
             val q = etDestination.text.toString().trim()
@@ -290,7 +328,7 @@ class MainActivity : AppCompatActivity(), LocationListener {
             } ?: Toast.makeText(this, "Esperando señal GPS...", Toast.LENGTH_SHORT).show()
         }
 
-        findViewById<Button>(R.id.btnSaveProfile).setOnClickListener { saveProfile() }
+        btnSaveProfile.setOnClickListener { saveProfile() }
         findViewById<LinearLayout>(R.id.btnEditProfile).setOnClickListener { showSetupScreen() }
 
         findViewById<Button>(R.id.btnPrevTrack).setOnClickListener {
@@ -314,13 +352,138 @@ class MainActivity : AppCompatActivity(), LocationListener {
             }
         }
 
-        val prefs = getSharedPreferences(prefsName, Context.MODE_PRIVATE)
         if (prefs.contains("driver_name")) {
             loadProfileToUI()
             showDashboard()
             checkAndStartGps()
         } else {
             showSetupScreen()
+        }
+    }
+
+    private fun loadMapStyle(map: MapLibreMap) {
+        map.setStyle(mapStyleUrl) { style ->
+            routeSource = GeoJsonSource(routeSourceId, FeatureCollection.fromFeatures(emptyList()))
+            style.addSource(routeSource!!)
+            val lineLayer = LineLayer(routeLayerId, routeSourceId).withProperties(
+                PropertyFactory.lineColor(Color.parseColor(accentColorHex)),
+                PropertyFactory.lineWidth(7f),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
+            )
+            style.addLayer(lineLayer)
+
+            if (map.cameraPosition.target == null) {
+                map.cameraPosition = CameraPosition.Builder()
+                    .target(LatLng(-3.2581, -79.9554))
+                    .zoom(14.0)
+                    .tilt(0.0)
+                    .build()
+            }
+            enableMapLocationComponent(style)
+        }
+    }
+
+    private fun setAccentColor(hex: String) {
+        accentColorHex = hex
+        getSharedPreferences(prefsName, Context.MODE_PRIVATE).edit()
+            .putString("accent_color", hex).apply()
+        applyThemeColors()
+        mapLibreMap?.style?.getLayerAs<LineLayer>(routeLayerId)
+            ?.setProperties(PropertyFactory.lineColor(Color.parseColor(hex)))
+        Toast.makeText(this, "Color aplicado", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun setMapStyleUrl(url: String, msg: String) {
+        mapStyleUrl = url
+        getSharedPreferences(prefsName, Context.MODE_PRIVATE).edit()
+            .putString("map_style", url).apply()
+        mapLibreMap?.let { loadMapStyle(it) }
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun applyThemeColors() {
+        val c = Color.parseColor(accentColorHex)
+        btnSearchRoute.setBackgroundColor(c)
+        btnSaveProfile.setBackgroundColor(c)
+        tvSpeedUnit.setTextColor(c)
+        tvMaxSpeed.setTextColor(c)
+        tvWeather.setTextColor(c)
+        tvVehicleInfo.setTextColor(c)
+        tvSetupTitle.setTextColor(c)
+    }
+
+    private fun openAppsDrawer() {
+        layoutAppsDrawer.visibility = View.VISIBLE
+        if (installedApps.isEmpty()) {
+            thread {
+                val pm = packageManager
+                val intent = Intent(Intent.ACTION_MAIN, null).apply {
+                    addCategory(Intent.CATEGORY_LAUNCHER)
+                }
+                val apps = pm.queryIntentActivities(intent, 0)
+                    .filter { it.activityInfo.packageName != packageName }
+                    .map {
+                        AppEntry(
+                            it.loadLabel(pm).toString(),
+                            it.activityInfo.packageName,
+                            it.loadIcon(pm)
+                        )
+                    }
+                    .sortedBy { it.label.lowercase(Locale.getDefault()) }
+
+                runOnUiThread {
+                    installedApps = apps
+                    gvApps.adapter = AppsAdapter(this, apps)
+                }
+            }
+        }
+    }
+
+    private class AppsAdapter(
+        private val context: Context,
+        private val items: List<AppEntry>
+    ) : BaseAdapter() {
+        override fun getCount(): Int = items.size
+        override fun getItem(position: Int): Any = items[position]
+        override fun getItemId(position: Int): Long = position.toLong()
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
+            val app = items[position]
+            val container = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(6, 10, 6, 10)
+            }
+            val icon = ImageView(context).apply {
+                setImageDrawable(app.icon)
+                layoutParams = LinearLayout.LayoutParams(96, 96)
+            }
+            val label = TextView(context).apply {
+                text = app.label
+                setTextColor(Color.WHITE)
+                textSize = 11f
+                gravity = Gravity.CENTER
+                maxLines = 1
+                setPadding(0, 6, 0, 0)
+            }
+            container.addView(icon)
+            container.addView(label)
+            container.setOnClickListener {
+                context.packageManager.getLaunchIntentForPackage(app.packageName)?.let {
+                    context.startActivity(it)
+                }
+            }
+            return container
+        }
+    }
+
+    override fun onBackPressed() {
+        // Evitar salir de MotoDash cuando actúa como Launcher
+        when {
+            layoutAppsDrawer.visibility == View.VISIBLE -> layoutAppsDrawer.visibility = View.GONE
+            layoutSetup.visibility == View.VISIBLE &&
+                getSharedPreferences(prefsName, Context.MODE_PRIVATE).contains("driver_name") -> showDashboard()
+            else -> { /* no-op en modo inicio */ }
         }
     }
 
@@ -422,10 +585,13 @@ class MainActivity : AppCompatActivity(), LocationListener {
                 val results = ArrayList<PlaceSuggestion>()
                 for (i in 0 until arr.length()) {
                     val obj = arr.getJSONObject(i)
-                    val displayName = obj.getString("display_name")
-                    val lat = obj.getString("lat").toDouble()
-                    val lon = obj.getString("lon").toDouble()
-                    results.add(PlaceSuggestion(displayName, lat, lon))
+                    results.add(
+                        PlaceSuggestion(
+                            obj.getString("display_name"),
+                            obj.getString("lat").toDouble(),
+                            obj.getString("lon").toDouble()
+                        )
+                    )
                 }
 
                 runOnUiThread {
@@ -440,8 +606,7 @@ class MainActivity : AppCompatActivity(), LocationListener {
                         drawRouteTo(LatLng(first.lat, first.lon), first.label.substringBefore(","))
                     } else {
                         val labels = results.map { it.label.split(",").take(2).joinToString(",") }
-                        val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
-                        lvSuggestions.adapter = adapter
+                        lvSuggestions.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
                         lvSuggestions.visibility = View.VISIBLE
                     }
                 }
@@ -584,6 +749,7 @@ class MainActivity : AppCompatActivity(), LocationListener {
         etVehicle.setText(prefs.getString("vehicle_name", ""))
         etPlate.setText(prefs.getString("vehicle_plate", ""))
         layoutDashboard.visibility = View.GONE
+        layoutAppsDrawer.visibility = View.GONE
         layoutSetup.visibility = View.VISIBLE
     }
 
@@ -639,7 +805,6 @@ class MainActivity : AppCompatActivity(), LocationListener {
 
         lastLocation?.let { prev ->
             val delta = prev.distanceTo(location)
-            // Evitar saltos falsos de GPS
             if (delta in 2f..200f && speedKmh >= 2) {
                 tripDistanceMeters += delta
                 tvTripKm.text = String.format(Locale.US, "%.1f", tripDistanceMeters / 1000.0)
