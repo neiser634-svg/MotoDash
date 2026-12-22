@@ -248,10 +248,19 @@ class MainActivity : AppCompatActivity(), LocationListener {
         findViewById<Button>(R.id.btnSaveProfile).setOnClickListener { saveProfile() }
         findViewById<LinearLayout>(R.id.btnEditProfile).setOnClickListener { showSetupScreen() }
 
-        // Controles multimedia
-        findViewById<Button>(R.id.btnPrevTrack).setOnClickListener { sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
-        findViewById<Button>(R.id.btnNextTrack).setOnClickListener { sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT) }
-        findViewById<Button>(R.id.btnPlayPause).setOnClickListener { onPlayPauseClicked() }
+        // Controles multimedia con refresco automático de carátula y metadata
+        findViewById<Button>(R.id.btnPrevTrack).setOnClickListener {
+            sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+            searchHandler.postDelayed({ syncCurrentMediaInfo() }, 600)
+        }
+        findViewById<Button>(R.id.btnNextTrack).setOnClickListener {
+            sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
+            searchHandler.postDelayed({ syncCurrentMediaInfo() }, 600)
+        }
+        findViewById<Button>(R.id.btnPlayPause).setOnClickListener {
+            onPlayPauseClicked()
+            searchHandler.postDelayed({ syncCurrentMediaInfo() }, 600)
+        }
 
         MediaListenerService.onMediaUpdate = { title, artist, art ->
             runOnUiThread {
