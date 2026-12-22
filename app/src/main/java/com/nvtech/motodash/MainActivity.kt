@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -80,12 +81,14 @@ class MainActivity : AppCompatActivity(), LocationListener {
     private lateinit var layoutAppsDrawer: LinearLayout
     private lateinit var layoutRouteBar: LinearLayout
     private lateinit var layoutTripStats: LinearLayout
+    private lateinit var layoutSpeedLimitSign: LinearLayout
 
     private lateinit var tvGreeting: TextView
     private lateinit var tvVehicleInfo: TextView
     private lateinit var tvSetupTitle: TextView
     private lateinit var tvSpeed: TextView
     private lateinit var tvSpeedUnit: TextView
+    private lateinit var tvSpeedLimit: TextView
     private lateinit var tvGpsStatus: TextView
     private lateinit var tvBattery: TextView
     private lateinit var tvWeather: TextView
@@ -109,6 +112,8 @@ class MainActivity : AppCompatActivity(), LocationListener {
     private lateinit var btnClearRoute: Button
     private lateinit var btnStartNavigation: Button
     private lateinit var btnSaveProfile: Button
+    private lateinit var btnUnitToggle: Button
+    private lateinit var btnLimitToggle: Button
 
     private lateinit var mapView: MapView
     private var mapLibreMap: MapLibreMap? = null
@@ -123,10 +128,14 @@ class MainActivity : AppCompatActivity(), LocationListener {
     private var maxSpeedKmh: Int = 0
     private var lastWeatherFetchMs: Long = 0L
     private var lastRoadFetchMs: Long = 0L
+    private var lastSpeedLimitFetchMs: Long = 0L
     private var installedApps: List<AppEntry> = emptyList()
 
     private var accentColorHex: String = "#FF2E2E"
     private var mapStyleUrl: String = "https://tiles.openfreemap.org/styles/liberty"
+    private var useMph: Boolean = false
+    private var defaultSpeedLimitKmh: Int = 90
+    private var activeRoadLimitKmh: Int = 90
 
     private val searchHandler = Handler(Looper.getMainLooper())
     private var searchRunnable: Runnable? = null
@@ -167,12 +176,14 @@ class MainActivity : AppCompatActivity(), LocationListener {
         layoutAppsDrawer = findViewById(R.id.layoutAppsDrawer)
         layoutRouteBar = findViewById(R.id.layoutRouteBar)
         layoutTripStats = findViewById(R.id.layoutTripStats)
+        layoutSpeedLimitSign = findViewById(R.id.layoutSpeedLimitSign)
 
         tvGreeting = findViewById(R.id.tvGreeting)
         tvVehicleInfo = findViewById(R.id.tvVehicleInfo)
         tvSetupTitle = findViewById(R.id.tvSetupTitle)
         tvSpeed = findViewById(R.id.tvSpeed)
         tvSpeedUnit = findViewById(R.id.tvSpeedUnit)
+        tvSpeedLimit = findViewById(R.id.tvSpeedLimit)
         tvGpsStatus = findViewById(R.id.tvGpsStatus)
         tvBattery = findViewById(R.id.tvBattery)
         tvWeather = findViewById(R.id.tvWeather)
@@ -196,20 +207,34 @@ class MainActivity : AppCompatActivity(), LocationListener {
         btnClearRoute = findViewById(R.id.btnClearRoute)
         btnStartNavigation = findViewById(R.id.btnStartNavigation)
         btnSaveProfile = findViewById(R.id.btnSaveProfile)
+        btnUnitToggle = findViewById(R.id.btnUnitToggle)
+        btnLimitToggle = findViewById(R.id.btnLimitToggle)
 
         mapView = findViewById(R.id.mapView)
         mapView.onCreate(savedInstanceState)
         locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
-        // Cargar preferencias de tema antes de dibujar
+        // Dibujar borde redondo rojo estilo señal de tránsito para el límite de velocidad
+        val signBg = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.WHITE)
+            setStroke(10, Color.parseColor("#FF2E2E"))
+        }
+        layoutSpeedLimitSign.background = signBg
+
+        // Cargar preferencias
         val prefs = getSharedPreferences(prefsName, Context.MODE_PRIVATE)
         accentColorHex = prefs.getString("accent_color", "#FF2E2E") ?: "#FF2E2E"
         mapStyleUrl = prefs.getString("map_style", "https://tiles.openfreemap.org/styles/liberty")
             ?: "https://tiles.openfreemap.org/styles/liberty"
+        useMph = prefs.getBoolean("use_mph", false)
+        defaultSpeedLimitKmh = prefs.getInt("default_limit", 90)
+        activeRoadLimitKmh = defaultSpeedLimitKmh
+        updateUnitAndLimitLabels()
         applyThemeColors()
 
-        // Tocar la barra de Trip / Máx para reiniciar
+        // Tocar Trip / Máx para reiniciar
         layoutTripStats.setOnClickListener {
             tripDistanceMeters = 0.0
             maxSpeedKmh = 0
@@ -218,13 +243,21 @@ class MainActivity : AppCompatActivity(), LocationListener {
             Toast.makeText(this, "Viaje reiniciado", Toast.LENGTH_SHORT).show()
         }
 
-        // Botones de colores de tema
+        // Botones de Volumen a los lados de la carátula
+        findViewById<Button>(R.id.btnVolDown).setOnClickListener {
+            audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+        }
+        findViewById<Button>(R.id.btnVolUp).setOnClickListener {
+            audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+        }
+
+        // Botones de Ajustes
+        findViewById<Button>(R.id.btnCloseSettings).setOnClickListener { showDashboard() }
         findViewById<Button>(R.id.btnColorRed).setOnClickListener { setAccentColor("#FF2E2E") }
         findViewById<Button>(R.id.btnColorBlue).setOnClickListener { setAccentColor("#2979FF") }
         findViewById<Button>(R.id.btnColorGreen).setOnClickListener { setAccentColor("#1DB954") }
         findViewById<Button>(R.id.btnColorAmber).setOnClickListener { setAccentColor("#FFB300") }
 
-        // Botones de estilo de mapa
         findViewById<Button>(R.id.btnMapLight).setOnClickListener {
             setMapStyleUrl("https://tiles.openfreemap.org/styles/liberty", "Mapa Claro activado")
         }
@@ -232,7 +265,21 @@ class MainActivity : AppCompatActivity(), LocationListener {
             setMapStyleUrl("https://tiles.openfreemap.org/styles/positron", "Mapa Minimalista activado")
         }
 
-        // Botón para establecer MotoDash como pantalla de inicio (Launcher)
+        btnUnitToggle.setOnClickListener {
+            useMph = !useMph
+            prefs.edit().putBoolean("use_mph", useMph).apply()
+            updateUnitAndLimitLabels()
+        }
+
+        btnLimitToggle.setOnClickListener {
+            val limits = listOf(50, 70, 90, 100, 110)
+            val nextIdx = (limits.indexOf(defaultSpeedLimitKmh) + 1) % limits.size
+            defaultSpeedLimitKmh = limits[nextIdx]
+            activeRoadLimitKmh = defaultSpeedLimitKmh
+            prefs.edit().putInt("default_limit", defaultSpeedLimitKmh).apply()
+            updateUnitAndLimitLabels()
+        }
+
         findViewById<Button>(R.id.btnSetHomeLauncher).setOnClickListener {
             try {
                 startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
@@ -241,7 +288,7 @@ class MainActivity : AppCompatActivity(), LocationListener {
             }
         }
 
-        // Cajón de Apps estilo Android Auto
+        // Cajón de Apps
         findViewById<Button>(R.id.btnOpenApps).setOnClickListener { openAppsDrawer() }
         findViewById<Button>(R.id.btnCloseApps).setOnClickListener { layoutAppsDrawer.visibility = View.GONE }
 
@@ -304,7 +351,6 @@ class MainActivity : AppCompatActivity(), LocationListener {
                     .bearing(bearing)
                     .build()
                 mapLibreMap?.animateCamera(CameraUpdateFactory.newCameraPosition(cam), 900)
-                Toast.makeText(this, "Vista 3D iniciada", Toast.LENGTH_SHORT).show()
             } else {
                 btnStartNavigation.text = "INICIAR"
                 btnStartNavigation.setBackgroundColor(Color.parseColor("#1DB954"))
@@ -352,12 +398,49 @@ class MainActivity : AppCompatActivity(), LocationListener {
             }
         }
 
-        if (prefs.contains("driver_name")) {
-            loadProfileToUI()
-            showDashboard()
-            checkAndStartGps()
-        } else {
-            showSetupScreen()
+        // Entrar SIEMPRE directo al tablero principal
+        loadProfileToUI()
+        showDashboard()
+        checkAndStartGps()
+    }
+
+    private fun updateUnitAndLimitLabels() {
+        tvSpeedUnit.text = if (useMph) "MPH" else "KM/H"
+        btnUnitToggle.text = if (useMph) "UNIDAD: MPH" else "UNIDAD: KM/H"
+        val shownLimit = if (useMph) (activeRoadLimitKmh * 0.621371).toInt() else activeRoadLimitKmh
+        tvSpeedLimit.text = shownLimit.toString()
+        val shownDefault = if (useMph) (defaultSpeedLimitKmh * 0.621371).toInt() else defaultSpeedLimitKmh
+        btnLimitToggle.text = "LÍMITE: $shownDefault"
+    }
+
+    private fun fetchRoadSpeedLimit(lat: Double, lon: Double) {
+        val now = System.currentTimeMillis()
+        if (now - lastSpeedLimitFetchMs < 20_000L && lastSpeedLimitFetchMs != 0L) return
+        lastSpeedLimitFetchMs = now
+        thread {
+            try {
+                val query = "[out:json];way(around:25,$lat,$lon)[\"maxspeed\"];out tags 1;"
+                val url = "https://overpass-api.de/api/interpreter?data=" + URLEncoder.encode(query, "UTF-8")
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    setRequestProperty("User-Agent", "MotoDashNVTech/1.0")
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                }
+                val json = JSONObject(conn.inputStream.bufferedReader().readText())
+                val elements = json.optJSONArray("elements")
+                if (elements != null && elements.length() > 0) {
+                    val tags = elements.getJSONObject(0).optJSONObject("tags")
+                    val raw = tags?.optString("maxspeed").orEmpty()
+                    val digits = Regex("\\d+").find(raw)?.value?.toIntOrNull()
+                    if (digits != null && digits in 15..160) {
+                        activeRoadLimitKmh = digits
+                        runOnUiThread { updateUnitAndLimitLabels() }
+                        return@thread
+                    }
+                }
+                activeRoadLimitKmh = defaultSpeedLimitKmh
+                runOnUiThread { updateUnitAndLimitLabels() }
+            } catch (_: Exception) {}
         }
     }
 
@@ -478,11 +561,9 @@ class MainActivity : AppCompatActivity(), LocationListener {
     }
 
     override fun onBackPressed() {
-        // Evitar salir de MotoDash cuando actúa como Launcher
         when {
             layoutAppsDrawer.visibility == View.VISIBLE -> layoutAppsDrawer.visibility = View.GONE
-            layoutSetup.visibility == View.VISIBLE &&
-                getSharedPreferences(prefsName, Context.MODE_PRIVATE).contains("driver_name") -> showDashboard()
+            layoutSetup.visibility == View.VISIBLE -> showDashboard()
             else -> { /* no-op en modo inicio */ }
         }
     }
@@ -709,14 +790,9 @@ class MainActivity : AppCompatActivity(), LocationListener {
     }
 
     private fun saveProfile() {
-        val name = etName.text.toString().trim()
+        val name = etName.text.toString().trim().ifEmpty { "Piloto" }
         val vehicle = etVehicle.text.toString().trim()
         val plate = etPlate.text.toString().trim().uppercase(Locale.getDefault())
-
-        if (name.isEmpty()) {
-            Toast.makeText(this, "Ingresa al menos tu nombre", Toast.LENGTH_SHORT).show()
-            return
-        }
 
         getSharedPreferences(prefsName, Context.MODE_PRIVATE).edit()
             .putString("driver_name", name)
@@ -726,7 +802,6 @@ class MainActivity : AppCompatActivity(), LocationListener {
 
         loadProfileToUI()
         showDashboard()
-        checkAndStartGps()
     }
 
     private fun loadProfileToUI() {
@@ -748,7 +823,6 @@ class MainActivity : AppCompatActivity(), LocationListener {
         etName.setText(prefs.getString("driver_name", ""))
         etVehicle.setText(prefs.getString("vehicle_name", ""))
         etPlate.setText(prefs.getString("vehicle_plate", ""))
-        layoutDashboard.visibility = View.GONE
         layoutAppsDrawer.visibility = View.GONE
         layoutSetup.visibility = View.VISIBLE
     }
@@ -791,12 +865,19 @@ class MainActivity : AppCompatActivity(), LocationListener {
 
     override fun onLocationChanged(location: Location) {
         val speedKmh = (location.speed * 3.6f).toInt()
-        tvSpeed.text = speedKmh.toString()
+        val displaySpeed = if (useMph) (speedKmh * 0.621371f).toInt() else speedKmh
+        tvSpeed.text = displaySpeed.toString()
         tvGpsStatus.text = "GPS ±${location.accuracy.toInt()}m"
+
+        // Alerta visual de exceso de velocidad comparando contra el límite real de la carretera
+        tvSpeed.setTextColor(
+            if (speedKmh > activeRoadLimitKmh) Color.parseColor("#FF2E2E") else Color.WHITE
+        )
 
         if (speedKmh > maxSpeedKmh) {
             maxSpeedKmh = speedKmh
-            tvMaxSpeed.text = maxSpeedKmh.toString()
+            val shownMax = if (useMph) (maxSpeedKmh * 0.621371f).toInt() else maxSpeedKmh
+            tvMaxSpeed.text = shownMax.toString()
         }
 
         if (location.hasAltitude()) {
@@ -814,6 +895,7 @@ class MainActivity : AppCompatActivity(), LocationListener {
         lastLocation = location
         fetchWeather(location.latitude, location.longitude)
         fetchRoadName(location.latitude, location.longitude)
+        fetchRoadSpeedLimit(location.latitude, location.longitude)
 
         if (isNavigating) {
             val cam = CameraPosition.Builder()
