@@ -11,19 +11,26 @@ import android.location.LocationManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.InputMethodManager
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
+import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -45,6 +52,8 @@ import java.net.URLEncoder
 import java.util.Locale
 import kotlin.concurrent.thread
 
+data class PlaceSuggestion(val label: String, val lat: Double, val lon: Double)
+
 class MainActivity : AppCompatActivity(), LocationListener {
 
     private lateinit var layoutDashboard: LinearLayout
@@ -53,15 +62,19 @@ class MainActivity : AppCompatActivity(), LocationListener {
     private lateinit var tvGreeting: TextView
     private lateinit var tvVehicleInfo: TextView
     private lateinit var tvSpeed: TextView
-    private lateinit var tvOdometer: TextView
-    private lateinit var progressOil: ProgressBar
     private lateinit var tvGpsStatus: TextView
     private lateinit var tvRouteInfo: TextView
+
+    private lateinit var ivAlbumArt: ImageView
+    private lateinit var tvSongTitle: TextView
+    private lateinit var tvSongArtist: TextView
+    private lateinit var btnEnableNotif: Button
 
     private lateinit var etName: EditText
     private lateinit var etVehicle: EditText
     private lateinit var etPlate: EditText
     private lateinit var etDestination: EditText
+    private lateinit var lvSuggestions: ListView
     private lateinit var btnClearRoute: Button
 
     private lateinit var mapView: MapView
@@ -72,7 +85,9 @@ class MainActivity : AppCompatActivity(), LocationListener {
     private lateinit var audioManager: AudioManager
 
     private var lastLocation: Location? = null
-    private var odometerKm: Float = 0f
+    private val searchHandler = Handler(Looper.getMainLooper())
+    private var searchRunnable: Runnable? = null
+    private var currentSuggestions: List<PlaceSuggestion> = emptyList()
 
     private val prefsName = "MotoDashPrefs"
     private val reqLocationCode = 1001
@@ -95,15 +110,19 @@ class MainActivity : AppCompatActivity(), LocationListener {
         tvGreeting = findViewById(R.id.tvGreeting)
         tvVehicleInfo = findViewById(R.id.tvVehicleInfo)
         tvSpeed = findViewById(R.id.tvSpeed)
-        tvOdometer = findViewById(R.id.tvOdometer)
-        progressOil = findViewById(R.id.progressOil)
         tvGpsStatus = findViewById(R.id.tvGpsStatus)
         tvRouteInfo = findViewById(R.id.tvRouteInfo)
+
+        ivAlbumArt = findViewById(R.id.ivAlbumArt)
+        tvSongTitle = findViewById(R.id.tvSongTitle)
+        tvSongArtist = findViewById(R.id.tvSongArtist)
+        btnEnableNotif = findViewById(R.id.btnEnableNotif)
 
         etName = findViewById(R.id.etName)
         etVehicle = findViewById(R.id.etVehicle)
         etPlate = findViewById(R.id.etPlate)
         etDestination = findViewById(R.id.etDestination)
+        lvSuggestions = findViewById(R.id.lvSuggestions)
         btnClearRoute = findViewById(R.id.btnClearRoute)
 
         mapView = findViewById(R.id.mapView)
@@ -114,24 +133,43 @@ class MainActivity : AppCompatActivity(), LocationListener {
         mapView.setTileSource(TileSourceFactory.MAPNIK)
         mapView.setMultiTouchControls(true)
         mapView.controller.setZoom(15.0)
-        mapView.controller.setCenter(GeoPoint(-3.2581, -79.9554)) // Machala por defecto
+        mapView.controller.setCenter(GeoPoint(-3.2581, -79.9554))
 
-        // Odómetro guardado
-        val prefs = getSharedPreferences(prefsName, Context.MODE_PRIVATE)
-        odometerKm = prefs.getFloat("odometer_km", 0f)
-        updateOdometerUI()
+        // Autocompletado de destinos mientras escribes
+        etDestination.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                searchRunnable?.let { searchHandler.removeCallbacks(it) }
+                val q = s?.toString()?.trim() ?: ""
+                if (q.length < 3) {
+                    lvSuggestions.visibility = View.GONE
+                    return
+                }
+                searchRunnable = Runnable { fetchSuggestions(q) }
+                searchHandler.postDelayed(searchRunnable!!, 450)
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
 
-        // Perfil y botones
-        findViewById<Button>(R.id.btnSaveProfile).setOnClickListener { saveProfile() }
-        findViewById<LinearLayout>(R.id.btnEditProfile).setOnClickListener { showSetupScreen() }
+        lvSuggestions.setOnItemClickListener { _, _, position, _ ->
+            val selected = currentSuggestions[position]
+            lvSuggestions.visibility = View.GONE
+            etDestination.setText(selected.label.substringBefore(","))
+            hideKeyboard()
+            drawRouteTo(GeoPoint(selected.lat, selected.lon), selected.label.substringBefore(","))
+        }
 
         findViewById<Button>(R.id.btnSearchRoute).setOnClickListener {
             hideKeyboard()
-            val query = etDestination.text.toString().trim()
-            if (query.isNotEmpty()) {
-                searchAndDrawRoute(query)
-            } else {
-                Toast.makeText(this, "Escribe un destino (ej. Guayaquil)", Toast.LENGTH_SHORT).show()
+            lvSuggestions.visibility = View.GONE
+            val q = etDestination.text.toString().trim()
+            if (q.isNotEmpty()) {
+                if (currentSuggestions.isNotEmpty()) {
+                    val s = currentSuggestions[0]
+                    drawRouteTo(GeoPoint(s.lat, s.lon), s.label.substringBefore(","))
+                } else {
+                    fetchSuggestions(q, autoPickFirst = true)
+                }
             }
         }
 
@@ -144,27 +182,31 @@ class MainActivity : AppCompatActivity(), LocationListener {
             } ?: Toast.makeText(this, "Esperando señal GPS...", Toast.LENGTH_SHORT).show()
         }
 
-        // Controles multimedia reales (funcionan con Spotify en segundo plano)
+        // Perfil
+        findViewById<Button>(R.id.btnSaveProfile).setOnClickListener { saveProfile() }
+        findViewById<LinearLayout>(R.id.btnEditProfile).setOnClickListener { showSetupScreen() }
+
+        // Controles multimedia
         findViewById<Button>(R.id.btnPrevTrack).setOnClickListener { sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
         findViewById<Button>(R.id.btnPlayPause).setOnClickListener { sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) }
         findViewById<Button>(R.id.btnNextTrack).setOnClickListener { sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT) }
         findViewById<Button>(R.id.btnOpenSpotify).setOnClickListener {
             openExternalApp("com.spotify.music", "https://open.spotify.com")
         }
-
-        findViewById<Button>(R.id.btnResetOdometer).setOnClickListener {
-            AlertDialog.Builder(this)
-                .setTitle("Reiniciar odómetro de aceite")
-                .setMessage("¿Seguro que deseas poner el contador en 0.0 km?")
-                .setPositiveButton("Reiniciar") { _, _ ->
-                    odometerKm = 0f
-                    prefs.edit().putFloat("odometer_km", 0f).apply()
-                    updateOdometerUI()
-                }
-                .setNegativeButton("Cancelar", null)
-                .show()
+        btnEnableNotif.setOnClickListener {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
 
+        // Listener en vivo para la carátula y canción de Spotify
+        MediaListenerService.onMediaUpdate = { title, artist, art ->
+            runOnUiThread {
+                tvSongTitle.text = title
+                tvSongArtist.text = artist
+                if (art != null) ivAlbumArt.setImageBitmap(art)
+            }
+        }
+
+        val prefs = getSharedPreferences(prefsName, Context.MODE_PRIVATE)
         if (prefs.contains("driver_name")) {
             loadProfileToUI()
             showDashboard()
@@ -174,68 +216,77 @@ class MainActivity : AppCompatActivity(), LocationListener {
         }
     }
 
-    private fun enableFullScreen() {
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        val controller = WindowInsetsControllerCompat(window, window.decorView)
-        controller.hide(WindowInsetsCompat.Type.systemBars())
-        controller.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    private fun checkNotificationPermission() {
+        val enabled = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
+        btnEnableNotif.visibility = if (enabled) View.GONE else View.VISIBLE
+        if (enabled) {
+            tvSongTitle.text = MediaListenerService.currentTitle
+            tvSongArtist.text = MediaListenerService.currentArtist
+            MediaListenerService.currentArt?.let { ivAlbumArt.setImageBitmap(it) }
+        }
     }
 
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) enableFullScreen()
-    }
-
-    private fun sendMediaKey(keyCode: Int) {
-        val eventTime = SystemClock.uptimeMillis()
-        audioManager.dispatchMediaKeyEvent(KeyEvent(eventTime, eventTime, KeyEvent.ACTION_DOWN, keyCode, 0))
-        audioManager.dispatchMediaKeyEvent(KeyEvent(eventTime, eventTime, KeyEvent.ACTION_UP, keyCode, 0))
-    }
-
-    private fun searchAndDrawRoute(query: String) {
-        tvRouteInfo.visibility = View.VISIBLE
-        tvRouteInfo.text = "Buscando ruta a $query..."
-
-        val origin = lastLocation?.let { GeoPoint(it.latitude, it.longitude) }
-            ?: GeoPoint(-3.2581, -79.9554) // Si aún no hay GPS, parte de Machala
-
+    private fun fetchSuggestions(query: String, autoPickFirst: Boolean = false) {
         thread {
             try {
-                // 1. Buscar coordenadas del destino (Nominatim OpenStreetMap)
                 val encoded = URLEncoder.encode("$query, Ecuador", "UTF-8")
-                val geoUrl = "https://nominatim.openstreetmap.org/search?q=$encoded&format=json&limit=1"
-                val geoConn = (URL(geoUrl).openConnection() as HttpURLConnection).apply {
+                val url = "https://nominatim.openstreetmap.org/search?q=$encoded&format=json&limit=5"
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                     setRequestProperty("User-Agent", "MotoDashNVTech/1.0")
                     connectTimeout = 8000
                     readTimeout = 8000
                 }
-                val geoText = geoConn.inputStream.bufferedReader().readText()
-                val geoArr = JSONArray(geoText)
-                if (geoArr.length() == 0) {
-                    runOnUiThread {
-                        tvRouteInfo.text = "No se encontró: $query"
-                    }
-                    return@thread
+                val text = conn.inputStream.bufferedReader().readText()
+                val arr = JSONArray(text)
+                val results = ArrayList<PlaceSuggestion>()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val displayName = obj.getString("display_name")
+                    val lat = obj.getString("lat").toDouble()
+                    val lon = obj.getString("lon").toDouble()
+                    results.add(PlaceSuggestion(displayName, lat, lon))
                 }
 
-                val destObj = geoArr.getJSONObject(0)
-                val destLat = destObj.getString("lat").toDouble()
-                val destLon = destObj.getString("lon").toDouble()
-                val destPoint = GeoPoint(destLat, destLon)
+                runOnUiThread {
+                    currentSuggestions = results
+                    if (results.isEmpty()) {
+                        lvSuggestions.visibility = View.GONE
+                        if (autoPickFirst) Toast.makeText(this, "No se encontró: $query", Toast.LENGTH_SHORT).show()
+                        return@runOnUiThread
+                    }
+                    if (autoPickFirst) {
+                        val first = results[0]
+                        drawRouteTo(GeoPoint(first.lat, first.lon), first.label.substringBefore(","))
+                    } else {
+                        val labels = results.map { it.label.split(",").take(2).joinToString(",") }
+                        val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
+                        lvSuggestions.adapter = adapter
+                        lvSuggestions.visibility = View.VISIBLE
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+    }
 
-                // 2. Calcular ruta en carretera (OSRM gratuito)
+    private fun drawRouteTo(destPoint: GeoPoint, label: String) {
+        tvRouteInfo.visibility = View.VISIBLE
+        tvRouteInfo.text = "Calculando ruta a $label..."
+
+        val origin = lastLocation?.let { GeoPoint(it.latitude, it.longitude) }
+            ?: GeoPoint(-3.2581, -79.9554)
+
+        thread {
+            try {
                 val routeUrl = "https://router.project-osrm.org/route/v1/driving/" +
                         "${origin.longitude},${origin.latitude};${destPoint.longitude},${destPoint.latitude}" +
                         "?overview=full&geometries=geojson"
-                val routeConn = (URL(routeUrl).openConnection() as HttpURLConnection).apply {
+                val conn = (URL(routeUrl).openConnection() as HttpURLConnection).apply {
                     setRequestProperty("User-Agent", "MotoDashNVTech/1.0")
                     connectTimeout = 10000
                     readTimeout = 10000
                 }
-                val routeText = routeConn.inputStream.bufferedReader().readText()
-                val routeJson = JSONObject(routeText)
-                val firstRoute = routeJson.getJSONArray("routes").getJSONObject(0)
+                val json = JSONObject(conn.inputStream.bufferedReader().readText())
+                val firstRoute = json.getJSONArray("routes").getJSONObject(0)
                 val distanceKm = firstRoute.getDouble("distance") / 1000.0
                 val durationMin = (firstRoute.getDouble("duration") / 60.0).toInt()
                 val hours = durationMin / 60
@@ -260,21 +311,17 @@ class MainActivity : AppCompatActivity(), LocationListener {
 
                     destinationMarker = Marker(mapView).apply {
                         position = destPoint
-                        title = query
+                        title = label
                     }
                     mapView.overlays.add(destinationMarker)
 
-                    val box = BoundingBox.fromGeoPointsSafe(points)
-                    mapView.zoomToBoundingBox(box, true, 80)
-
+                    mapView.zoomToBoundingBox(BoundingBox.fromGeoPointsSafe(points), true, 80)
                     tvRouteInfo.visibility = View.VISIBLE
-                    tvRouteInfo.text = String.format(Locale.US, "Ruta: %.1f km • %s", distanceKm, timeStr)
+                    tvRouteInfo.text = String.format(Locale.US, "%s • %.1f km • %s", label, distanceKm, timeStr)
                     btnClearRoute.visibility = View.VISIBLE
                 }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    tvRouteInfo.text = "Error de conexión al calcular ruta"
-                }
+            } catch (_: Exception) {
+                runOnUiThread { tvRouteInfo.text = "Error al calcular ruta" }
             }
         }
     }
@@ -287,6 +334,25 @@ class MainActivity : AppCompatActivity(), LocationListener {
         tvRouteInfo.visibility = View.GONE
         btnClearRoute.visibility = View.GONE
         mapView.invalidate()
+    }
+
+    private fun enableFullScreen() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) enableFullScreen()
+    }
+
+    private fun sendMediaKey(keyCode: Int) {
+        val eventTime = SystemClock.uptimeMillis()
+        audioManager.dispatchMediaKeyEvent(KeyEvent(eventTime, eventTime, KeyEvent.ACTION_DOWN, keyCode, 0))
+        audioManager.dispatchMediaKeyEvent(KeyEvent(eventTime, eventTime, KeyEvent.ACTION_UP, keyCode, 0))
     }
 
     private fun hideKeyboard() {
@@ -318,11 +384,9 @@ class MainActivity : AppCompatActivity(), LocationListener {
 
     private fun loadProfileToUI() {
         val prefs = getSharedPreferences(prefsName, Context.MODE_PRIVATE)
-        val name = prefs.getString("driver_name", "Piloto") ?: "Piloto"
-        val vehicle = prefs.getString("vehicle_name", "Moto") ?: "Moto"
-        val plate = prefs.getString("vehicle_plate", "---") ?: "---"
-
-        tvGreeting.text = name
+        tvGreeting.text = prefs.getString("driver_name", "Piloto")
+        val vehicle = prefs.getString("vehicle_name", "Moto")
+        val plate = prefs.getString("vehicle_plate", "---")
         tvVehicleInfo.text = "$vehicle • $plate"
     }
 
@@ -331,7 +395,6 @@ class MainActivity : AppCompatActivity(), LocationListener {
         etName.setText(prefs.getString("driver_name", ""))
         etVehicle.setText(prefs.getString("vehicle_name", ""))
         etPlate.setText(prefs.getString("vehicle_plate", ""))
-
         layoutDashboard.visibility = View.GONE
         layoutSetup.visibility = View.VISIBLE
     }
@@ -352,7 +415,6 @@ class MainActivity : AppCompatActivity(), LocationListener {
             )
             return
         }
-
         try {
             locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 1f, this)
             tvGpsStatus.text = "GPS ON"
@@ -361,15 +423,13 @@ class MainActivity : AppCompatActivity(), LocationListener {
                 locationOverlay?.enableMyLocation()
                 mapView.overlays.add(locationOverlay)
             }
-        } catch (e: SecurityException) {
+        } catch (_: SecurityException) {
             tvGpsStatus.text = "GPS OFF"
         }
     }
 
     override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == reqLocationCode && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
@@ -380,44 +440,24 @@ class MainActivity : AppCompatActivity(), LocationListener {
     }
 
     override fun onLocationChanged(location: Location) {
-        val speedKmh = (location.speed * 3.6f).toInt()
-        tvSpeed.text = speedKmh.toString()
+        tvSpeed.text = (location.speed * 3.6f).toInt().toString()
         tvGpsStatus.text = "GPS ±${location.accuracy.toInt()}m"
-
-        lastLocation?.let { prev ->
-            val distanceMeters = prev.distanceTo(location)
-            if (distanceMeters in 2f..200f) {
-                odometerKm += distanceMeters / 1000f
-                getSharedPreferences(prefsName, Context.MODE_PRIVATE)
-                    .edit()
-                    .putFloat("odometer_km", odometerKm)
-                    .apply()
-                updateOdometerUI()
-            }
-        }
         lastLocation = location
         if (routeLine == null) {
             mapView.controller.animateTo(GeoPoint(location.latitude, location.longitude))
         }
     }
 
-    private fun updateOdometerUI() {
-        tvOdometer.text = String.format(Locale.US, "%.1f / 2000 km", odometerKm)
-        progressOil.progress = odometerKm.toInt().coerceAtMost(2000)
-    }
-
     private fun openExternalApp(packageName: String, fallbackUrl: String) {
         val intent = packageManager.getLaunchIntentForPackage(packageName)
-        if (intent != null) {
-            startActivity(intent)
-        } else {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)))
-        }
+        if (intent != null) startActivity(intent)
+        else startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)))
     }
 
     override fun onResume() {
         super.onResume()
         enableFullScreen()
+        checkNotificationPermission()
         mapView.onResume()
     }
 
