@@ -1,0 +1,284 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000"
+    android:keepScreenOn="true">
+
+    <!-- 1. TABLERO PRINCIPAL -->
+    <LinearLayout
+        android:id="@+id/layoutDashboard"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="horizontal"
+        android:padding="10dp"
+        android:visibility="gone">
+
+        <!-- ZONA IZQUIERDA (26%): Velocímetro, Odómetro y Perfil -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="26"
+            android:orientation="vertical"
+            android:background="#121212"
+            android:padding="14dp"
+            android:layout_marginEnd="8dp">
+
+            <TextView
+                android:id="@+id/tvGreeting"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Piloto"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvVehicleInfo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Vehículo • PLACA"
+                android:textColor="#FF2E2E"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:layout_marginBottom="8dp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="#2A2A2A"
+                android:layout_marginBottom="10dp" />
+
+            <!-- Velocímetro -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvSpeed"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="0"
+                    android:textColor="#FFFFFF"
+                    android:textSize="64sp"
+                    android:textStyle="bold"
+                    android:includeFontPadding="false" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="KM/H"
+                    android:textColor="#FF2E2E"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.15" />
+            </LinearLayout>
+
+            <!-- Odómetro aceite -->
+            <TextView
+                android:id="@+id/tvOdometer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="0.0 / 2000 km"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:gravity="center"
+                android:layout_marginBottom="4dp" />
+
+            <ProgressBar
+                android:id="@+id/progressOil"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="6dp"
+                android:max="2000"
+                android:progress="0"
+                android:progressTint="#FF2E2E"
+                android:progressBackgroundTint="#2A2A2A"
+                android:layout_marginBottom="8dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvGpsStatus"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="GPS: Buscando..."
+                    android:textColor="#AAAAAA"
+                    android:textSize="11sp"
+                    android:layout_gravity="center_vertical" />
+
+                <Button
+                    android:id="@+id/btnEditProfile"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:text="PERFIL"
+                    android:textSize="10sp"
+                    android:textColor="#FFFFFF"
+                    android:backgroundTint="#262626" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- ZONA CENTRAL (50%): Mapa OpenStreetMap -->
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="50"
+            android:background="#121212"
+            android:layout_marginEnd="8dp">
+
+            <org.osmdroid.views.MapView
+                android:id="@+id/mapView"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <Button
+                android:id="@+id/btnCenterMap"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_gravity="bottom|end"
+                android:layout_margin="10dp"
+                android:text="CENTRAR"
+                android:textSize="11sp"
+                android:textColor="#FFFFFF"
+                android:backgroundTint="#CC000000" />
+        </FrameLayout>
+
+        <!-- ZONA DERECHA (24%): Hora y Accesos rápidos -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="24"
+            android:orientation="vertical"
+            android:background="#121212"
+            android:padding="12dp">
+
+            <TextClock
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:format12Hour="hh:mm a"
+                android:format24Hour="HH:mm"
+                android:textColor="#FFFFFF"
+                android:textSize="26sp"
+                android:textStyle="bold"
+                android:gravity="center"
+                android:layout_marginBottom="10dp" />
+
+            <Button
+                android:id="@+id/btnOpenMaps"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:text="GOOGLE MAPS"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:textColor="#FFFFFF"
+                android:backgroundTint="#FF2E2E"
+                android:layout_marginBottom="8dp" />
+
+            <Button
+                android:id="@+id/btnOpenSpotify"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:text="SPOTIFY"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:textColor="#FFFFFF"
+                android:backgroundTint="#1DB954"
+                android:layout_marginBottom="8dp" />
+
+            <Button
+                android:id="@+id/btnResetOdometer"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:text="REINICIAR ACEITE"
+                android:textSize="11sp"
+                android:textColor="#FFFFFF"
+                android:backgroundTint="#262626" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 2. PANTALLA DE BIENVENIDA / CONFIGURACIÓN -->
+    <LinearLayout
+        android:id="@+id/layoutSetup"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#000000"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="28dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="MOTODASH"
+            android:textColor="#FF2E2E"
+            android:textSize="28sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.2" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Configura tu perfil de piloto"
+            android:textColor="#AAAAAA"
+            android:textSize="14sp"
+            android:layout_marginBottom="18dp" />
+
+        <LinearLayout
+            android:layout_width="420dp"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <EditText
+                android:id="@+id/etName"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:hint="Tu nombre (ej. Neiser)"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#777777"
+                android:backgroundTint="#FF2E2E"
+                android:inputType="textPersonName"
+                android:layout_marginBottom="10dp" />
+
+            <EditText
+                android:id="@+id/etVehicle"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:hint="Vehículo (ej. Shineray Super Sport 300)"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#777777"
+                android:backgroundTint="#FF2E2E"
+                android:inputType="textCapWords"
+                android:layout_marginBottom="10dp" />
+
+            <EditText
+                android:id="@+id/etPlate"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:hint="Placa (ej. ABC-123D)"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#777777"
+                android:backgroundTint="#FF2E2E"
+                android:inputType="textCapCharacters"
+                android:layout_marginBottom="16dp" />
+
+            <Button
+                android:id="@+id/btnSaveProfile"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:text="GUARDAR E INICIAR TABLERO"
+                android:textColor="#FFFFFF"
+                android:textStyle="bold"
+                android:backgroundTint="#FF2E2E" />
+        </LinearLayout>
+    </LinearLayout>
+
+</FrameLayout>
