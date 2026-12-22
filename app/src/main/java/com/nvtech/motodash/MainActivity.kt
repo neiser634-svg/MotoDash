@@ -37,15 +37,24 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONArray
 import org.json.JSONObject
-import org.osmdroid.config.Configuration
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
-import org.osmdroid.util.BoundingBox
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.Marker
-import org.osmdroid.views.overlay.Polyline
-import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider
-import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay
+import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.location.LocationComponentActivationOptions
+import org.maplibre.android.location.modes.RenderMode
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.LineString
+import org.maplibre.geojson.Point
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -58,6 +67,7 @@ class MainActivity : AppCompatActivity(), LocationListener {
 
     private lateinit var layoutDashboard: LinearLayout
     private lateinit var layoutSetup: LinearLayout
+    private lateinit var layoutRouteBar: LinearLayout
 
     private lateinit var tvGreeting: TextView
     private lateinit var tvVehicleInfo: TextView
@@ -68,7 +78,6 @@ class MainActivity : AppCompatActivity(), LocationListener {
     private lateinit var ivAlbumArt: ImageView
     private lateinit var tvSongTitle: TextView
     private lateinit var tvSongArtist: TextView
-    private lateinit var btnEnableNotif: Button
 
     private lateinit var etName: EditText
     private lateinit var etVehicle: EditText
@@ -76,36 +85,37 @@ class MainActivity : AppCompatActivity(), LocationListener {
     private lateinit var etDestination: EditText
     private lateinit var lvSuggestions: ListView
     private lateinit var btnClearRoute: Button
+    private lateinit var btnStartNavigation: Button
 
     private lateinit var mapView: MapView
-    private var locationOverlay: MyLocationNewOverlay? = null
-    private var routeLine: Polyline? = null
-    private var destinationMarker: Marker? = null
+    private var mapLibreMap: MapLibreMap? = null
+    private var routeSource: GeoJsonSource? = null
+    private var currentRouteBounds: LatLngBounds? = null
     private lateinit var locationManager: LocationManager
     private lateinit var audioManager: AudioManager
 
     private var lastLocation: Location? = null
+    private var isNavigating: Boolean = false
     private val searchHandler = Handler(Looper.getMainLooper())
     private var searchRunnable: Runnable? = null
     private var currentSuggestions: List<PlaceSuggestion> = emptyList()
 
     private val prefsName = "MotoDashPrefs"
     private val reqLocationCode = 1001
+    private val routeSourceId = "route-source"
+    private val routeLayerId = "route-layer"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        Configuration.getInstance().load(
-            applicationContext,
-            getSharedPreferences("osmdroid", Context.MODE_PRIVATE)
-        )
-        Configuration.getInstance().userAgentValue = "MotoDashNVTech/1.0"
-
+        // Inicializar MapLibre antes de setContentView
+        MapLibre.getInstance(this)
         setContentView(R.layout.activity_main)
         enableFullScreen()
 
         layoutDashboard = findViewById(R.id.layoutDashboard)
         layoutSetup = findViewById(R.id.layoutSetup)
+        layoutRouteBar = findViewById(R.id.layoutRouteBar)
 
         tvGreeting = findViewById(R.id.tvGreeting)
         tvVehicleInfo = findViewById(R.id.tvVehicleInfo)
@@ -116,7 +126,6 @@ class MainActivity : AppCompatActivity(), LocationListener {
         ivAlbumArt = findViewById(R.id.ivAlbumArt)
         tvSongTitle = findViewById(R.id.tvSongTitle)
         tvSongArtist = findViewById(R.id.tvSongArtist)
-        btnEnableNotif = findViewById(R.id.btnEnableNotif)
 
         etName = findViewById(R.id.etName)
         etVehicle = findViewById(R.id.etVehicle)
@@ -124,16 +133,38 @@ class MainActivity : AppCompatActivity(), LocationListener {
         etDestination = findViewById(R.id.etDestination)
         lvSuggestions = findViewById(R.id.lvSuggestions)
         btnClearRoute = findViewById(R.id.btnClearRoute)
+        btnStartNavigation = findViewById(R.id.btnStartNavigation)
 
         mapView = findViewById(R.id.mapView)
+        mapView.onCreate(savedInstanceState)
         locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
-        // Mapa
-        mapView.setTileSource(TileSourceFactory.MAPNIK)
-        mapView.setMultiTouchControls(true)
-        mapView.controller.setZoom(15.0)
-        mapView.controller.setCenter(GeoPoint(-3.2581, -79.9554))
+        // Cargar mapa vectorial oscuro gratuito (OpenFreeMap Dark)
+        mapView.getMapAsync { map ->
+            mapLibreMap = map
+            map.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
+                // Fuente y capa para la línea de la ruta en rojo
+                routeSource = GeoJsonSource(routeSourceId, FeatureCollection.fromFeatures(emptyList()))
+                style.addSource(routeSource!!)
+                val lineLayer = LineLayer(routeLayerId, routeSourceId).withProperties(
+                    PropertyFactory.lineColor(Color.parseColor("#FF2E2E")),
+                    PropertyFactory.lineWidth(7f),
+                    PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                    PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
+                )
+                style.addLayer(lineLayer)
+
+                // Posición inicial (Machala)
+                map.cameraPosition = CameraPosition.Builder()
+                    .target(LatLng(-3.2581, -79.9554))
+                    .zoom(14.0)
+                    .tilt(0.0)
+                    .build()
+
+                enableMapLocationComponent(style)
+            }
+        }
 
         // Autocompletado de destinos mientras escribes
         etDestination.addTextChangedListener(object : TextWatcher {
@@ -156,7 +187,7 @@ class MainActivity : AppCompatActivity(), LocationListener {
             lvSuggestions.visibility = View.GONE
             etDestination.setText(selected.label.substringBefore(","))
             hideKeyboard()
-            drawRouteTo(GeoPoint(selected.lat, selected.lon), selected.label.substringBefore(","))
+            drawRouteTo(LatLng(selected.lat, selected.lon), selected.label.substringBefore(","))
         }
 
         findViewById<Button>(R.id.btnSearchRoute).setOnClickListener {
@@ -166,10 +197,36 @@ class MainActivity : AppCompatActivity(), LocationListener {
             if (q.isNotEmpty()) {
                 if (currentSuggestions.isNotEmpty()) {
                     val s = currentSuggestions[0]
-                    drawRouteTo(GeoPoint(s.lat, s.lon), s.label.substringBefore(","))
+                    drawRouteTo(LatLng(s.lat, s.lon), s.label.substringBefore(","))
                 } else {
                     fetchSuggestions(q, autoPickFirst = true)
                 }
+            }
+        }
+
+        // Botón INICIAR: cambia la cámara a perspectiva 3D inclinada (55°) tipo Google Maps
+        btnStartNavigation.setOnClickListener {
+            isNavigating = !isNavigating
+            if (isNavigating) {
+                btnStartNavigation.text = "DETENER"
+                btnStartNavigation.setBackgroundColor(Color.parseColor("#FF2E2E"))
+                val target = lastLocation?.let { LatLng(it.latitude, it.longitude) }
+                    ?: LatLng(-3.2581, -79.9554)
+                val bearing = lastLocation?.takeIf { it.hasBearing() }?.bearing?.toDouble() ?: 0.0
+                val cam = CameraPosition.Builder()
+                    .target(target)
+                    .zoom(17.5)
+                    .tilt(55.0)
+                    .bearing(bearing)
+                    .build()
+                mapLibreMap?.animateCamera(CameraUpdateFactory.newCameraPosition(cam), 900)
+                Toast.makeText(this, "Vista 3D iniciada", Toast.LENGTH_SHORT).show()
+            } else {
+                btnStartNavigation.text = "INICIAR"
+                btnStartNavigation.setBackgroundColor(Color.parseColor("#1DB954"))
+                currentRouteBounds?.let { bounds ->
+                    mapLibreMap?.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, 80), 800)
+                } ?: mapLibreMap?.animateCamera(CameraUpdateFactory.tiltTo(0.0), 600)
             }
         }
 
@@ -177,8 +234,13 @@ class MainActivity : AppCompatActivity(), LocationListener {
 
         findViewById<Button>(R.id.btnCenterMap).setOnClickListener {
             lastLocation?.let {
-                mapView.controller.animateTo(GeoPoint(it.latitude, it.longitude))
-                mapView.controller.setZoom(16.0)
+                val cam = CameraPosition.Builder()
+                    .target(LatLng(it.latitude, it.longitude))
+                    .zoom(if (isNavigating) 17.5 else 15.5)
+                    .tilt(if (isNavigating) 55.0 else 0.0)
+                    .bearing(if (isNavigating && it.hasBearing()) it.bearing.toDouble() else 0.0)
+                    .build()
+                mapLibreMap?.animateCamera(CameraUpdateFactory.newCameraPosition(cam), 700)
             } ?: Toast.makeText(this, "Esperando señal GPS...", Toast.LENGTH_SHORT).show()
         }
 
@@ -188,16 +250,9 @@ class MainActivity : AppCompatActivity(), LocationListener {
 
         // Controles multimedia
         findViewById<Button>(R.id.btnPrevTrack).setOnClickListener { sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
-        findViewById<Button>(R.id.btnPlayPause).setOnClickListener { sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) }
         findViewById<Button>(R.id.btnNextTrack).setOnClickListener { sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT) }
-        findViewById<Button>(R.id.btnOpenSpotify).setOnClickListener {
-            openExternalApp("com.spotify.music", "https://open.spotify.com")
-        }
-        btnEnableNotif.setOnClickListener {
-            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        }
+        findViewById<Button>(R.id.btnPlayPause).setOnClickListener { onPlayPauseClicked() }
 
-        // Listener en vivo para la carátula y canción de Spotify
         MediaListenerService.onMediaUpdate = { title, artist, art ->
             runOnUiThread {
                 tvSongTitle.text = title
@@ -216,9 +271,37 @@ class MainActivity : AppCompatActivity(), LocationListener {
         }
     }
 
-    private fun checkNotificationPermission() {
+    private fun enableMapLocationComponent(style: Style) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+            != PackageManager.PERMISSION_GRANTED
+        ) return
+        try {
+            val locationComponent = mapLibreMap?.locationComponent ?: return
+            locationComponent.activateLocationComponent(
+                LocationComponentActivationOptions.builder(this, style).build()
+            )
+            locationComponent.isLocationComponentEnabled = true
+            locationComponent.renderMode = RenderMode.COMPASS
+        } catch (_: SecurityException) {}
+    }
+
+    private fun onPlayPauseClicked() {
         val enabled = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
-        btnEnableNotif.visibility = if (enabled) View.GONE else View.VISIBLE
+        if (!enabled) {
+            Toast.makeText(this, "Activa MotoDash para mostrar carátulas de Spotify", Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            return
+        }
+
+        if (!audioManager.isMusicActive && MediaListenerService.currentTitle == "Sin reproducción") {
+            openExternalApp("com.spotify.music", "https://open.spotify.com")
+        } else {
+            sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+        }
+    }
+
+    private fun syncCurrentMediaInfo() {
+        val enabled = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
         if (enabled) {
             tvSongTitle.text = MediaListenerService.currentTitle
             tvSongArtist.text = MediaListenerService.currentArtist
@@ -256,7 +339,7 @@ class MainActivity : AppCompatActivity(), LocationListener {
                     }
                     if (autoPickFirst) {
                         val first = results[0]
-                        drawRouteTo(GeoPoint(first.lat, first.lon), first.label.substringBefore(","))
+                        drawRouteTo(LatLng(first.lat, first.lon), first.label.substringBefore(","))
                     } else {
                         val labels = results.map { it.label.split(",").take(2).joinToString(",") }
                         val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
@@ -268,12 +351,13 @@ class MainActivity : AppCompatActivity(), LocationListener {
         }
     }
 
-    private fun drawRouteTo(destPoint: GeoPoint, label: String) {
-        tvRouteInfo.visibility = View.VISIBLE
-        tvRouteInfo.text = "Calculando ruta a $label..."
+    private fun drawRouteTo(destPoint: LatLng, label: String) {
+        layoutRouteBar.visibility = View.VISIBLE
+        tvRouteInfo.text = "Calculando ruta..."
+        btnStartNavigation.visibility = View.GONE
 
-        val origin = lastLocation?.let { GeoPoint(it.latitude, it.longitude) }
-            ?: GeoPoint(-3.2581, -79.9554)
+        val origin = lastLocation?.let { LatLng(it.latitude, it.longitude) }
+            ?: LatLng(-3.2581, -79.9554)
 
         thread {
             try {
@@ -294,46 +378,46 @@ class MainActivity : AppCompatActivity(), LocationListener {
                 val timeStr = if (hours > 0) "${hours}h ${mins}m" else "${mins} min"
 
                 val coords = firstRoute.getJSONObject("geometry").getJSONArray("coordinates")
-                val points = ArrayList<GeoPoint>()
+                val points = ArrayList<Point>()
+                val boundsBuilder = LatLngBounds.Builder()
                 for (i in 0 until coords.length()) {
                     val c = coords.getJSONArray(i)
-                    points.add(GeoPoint(c.getDouble(1), c.getDouble(0)))
+                    val lon = c.getDouble(0)
+                    val lat = c.getDouble(1)
+                    points.add(Point.fromLngLat(lon, lat))
+                    boundsBuilder.include(LatLng(lat, lon))
                 }
+                val bounds = boundsBuilder.build()
 
                 runOnUiThread {
-                    clearRoute()
-                    routeLine = Polyline().apply {
-                        setPoints(points)
-                        outlinePaint.color = Color.parseColor("#FF2E2E")
-                        outlinePaint.strokeWidth = 10f
-                    }
-                    mapView.overlays.add(routeLine)
+                    isNavigating = false
+                    currentRouteBounds = bounds
+                    routeSource?.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(points)))
+                    mapLibreMap?.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, 80), 800)
 
-                    destinationMarker = Marker(mapView).apply {
-                        position = destPoint
-                        title = label
-                    }
-                    mapView.overlays.add(destinationMarker)
-
-                    mapView.zoomToBoundingBox(BoundingBox.fromGeoPointsSafe(points), true, 80)
-                    tvRouteInfo.visibility = View.VISIBLE
+                    layoutRouteBar.visibility = View.VISIBLE
                     tvRouteInfo.text = String.format(Locale.US, "%s • %.1f km • %s", label, distanceKm, timeStr)
+                    btnStartNavigation.visibility = View.VISIBLE
+                    btnStartNavigation.text = "INICIAR"
+                    btnStartNavigation.setBackgroundColor(Color.parseColor("#1DB954"))
                     btnClearRoute.visibility = View.VISIBLE
                 }
             } catch (_: Exception) {
-                runOnUiThread { tvRouteInfo.text = "Error al calcular ruta" }
+                runOnUiThread {
+                    tvRouteInfo.text = "Error al calcular ruta"
+                    btnStartNavigation.visibility = View.GONE
+                }
             }
         }
     }
 
     private fun clearRoute() {
-        routeLine?.let { mapView.overlays.remove(it) }
-        destinationMarker?.let { mapView.overlays.remove(it) }
-        routeLine = null
-        destinationMarker = null
-        tvRouteInfo.visibility = View.GONE
+        isNavigating = false
+        currentRouteBounds = null
+        routeSource?.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
+        layoutRouteBar.visibility = View.GONE
         btnClearRoute.visibility = View.GONE
-        mapView.invalidate()
+        mapLibreMap?.animateCamera(CameraUpdateFactory.tiltTo(0.0), 500)
     }
 
     private fun enableFullScreen() {
@@ -366,8 +450,8 @@ class MainActivity : AppCompatActivity(), LocationListener {
         val vehicle = etVehicle.text.toString().trim()
         val plate = etPlate.text.toString().trim().uppercase(Locale.getDefault())
 
-        if (name.isEmpty() || vehicle.isEmpty() || plate.isEmpty()) {
-            Toast.makeText(this, "Completa tu nombre, vehículo y placa", Toast.LENGTH_SHORT).show()
+        if (name.isEmpty()) {
+            Toast.makeText(this, "Ingresa al menos tu nombre", Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -385,9 +469,15 @@ class MainActivity : AppCompatActivity(), LocationListener {
     private fun loadProfileToUI() {
         val prefs = getSharedPreferences(prefsName, Context.MODE_PRIVATE)
         tvGreeting.text = prefs.getString("driver_name", "Piloto")
-        val vehicle = prefs.getString("vehicle_name", "Moto")
-        val plate = prefs.getString("vehicle_plate", "---")
-        tvVehicleInfo.text = "$vehicle • $plate"
+        val vehicle = prefs.getString("vehicle_name", "").orEmpty()
+        val plate = prefs.getString("vehicle_plate", "").orEmpty()
+        val info = listOf(vehicle, plate).filter { it.isNotEmpty() }.joinToString(" • ")
+        if (info.isNotEmpty()) {
+            tvVehicleInfo.text = info
+            tvVehicleInfo.visibility = View.VISIBLE
+        } else {
+            tvVehicleInfo.visibility = View.GONE
+        }
     }
 
     private fun showSetupScreen() {
@@ -418,11 +508,7 @@ class MainActivity : AppCompatActivity(), LocationListener {
         try {
             locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 1f, this)
             tvGpsStatus.text = "GPS ON"
-            if (locationOverlay == null) {
-                locationOverlay = MyLocationNewOverlay(GpsMyLocationProvider(this), mapView)
-                locationOverlay?.enableMyLocation()
-                mapView.overlays.add(locationOverlay)
-            }
+            mapLibreMap?.style?.let { enableMapLocationComponent(it) }
         } catch (_: SecurityException) {
             tvGpsStatus.text = "GPS OFF"
         }
@@ -443,8 +529,19 @@ class MainActivity : AppCompatActivity(), LocationListener {
         tvSpeed.text = (location.speed * 3.6f).toInt().toString()
         tvGpsStatus.text = "GPS ±${location.accuracy.toInt()}m"
         lastLocation = location
-        if (routeLine == null) {
-            mapView.controller.animateTo(GeoPoint(location.latitude, location.longitude))
+        if (isNavigating) {
+            val cam = CameraPosition.Builder()
+                .target(LatLng(location.latitude, location.longitude))
+                .zoom(17.5)
+                .tilt(55.0)
+                .bearing(if (location.hasBearing()) location.bearing.toDouble() else 0.0)
+                .build()
+            mapLibreMap?.animateCamera(CameraUpdateFactory.newCameraPosition(cam), 500)
+        } else if (currentRouteBounds == null) {
+            mapLibreMap?.animateCamera(
+                CameraUpdateFactory.newLatLng(LatLng(location.latitude, location.longitude)),
+                500
+            )
         }
     }
 
@@ -454,10 +551,15 @@ class MainActivity : AppCompatActivity(), LocationListener {
         else startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)))
     }
 
+    override fun onStart() {
+        super.onStart()
+        mapView.onStart()
+    }
+
     override fun onResume() {
         super.onResume()
         enableFullScreen()
-        checkNotificationPermission()
+        syncCurrentMediaInfo()
         mapView.onResume()
     }
 
@@ -466,8 +568,24 @@ class MainActivity : AppCompatActivity(), LocationListener {
         mapView.onPause()
     }
 
+    override fun onStop() {
+        super.onStop()
+        mapView.onStop()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        mapView.onSaveInstanceState(outState)
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        mapView.onLowMemory()
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         locationManager.removeUpdates(this)
+        mapView.onDestroy()
     }
 }
