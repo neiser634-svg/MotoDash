@@ -25,6 +25,14 @@ class MediaListenerService : NotificationListenerService() {
         }
     }
 
+    private var activeController: MediaController? = null
+
+    private val mediaCallback = object : MediaController.Callback() {
+        override fun onMetadataChanged(metadata: MediaMetadata?) {
+            updateFromMetadata(metadata)
+        }
+    }
+
     override fun onListenerConnected() {
         super.onListenerConnected()
         instance = this
@@ -37,28 +45,21 @@ class MediaListenerService : NotificationListenerService() {
         val pkg = sbn.packageName ?: return
         if (!pkg.contains("spotify") && !pkg.contains("music") && !pkg.contains("youtube")) return
 
-        // Intentar primero desde MediaSession (la forma más confiable en Huawei/Android 10+)
         val extras = sbn.notification.extras
         val token = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            extras.getParcelable(Notification.EXTRA_MEDIA_SESSION, android.media.session.MediaSession.Token::class.java)
+            extras.getParcelable(
+                Notification.EXTRA_MEDIA_SESSION,
+                android.media.session.MediaSession.Token::class.java
+            )
         } else {
             @Suppress("DEPRECATION")
             extras.getParcelable(Notification.EXTRA_MEDIA_SESSION)
         }
 
         if (token != null) {
-            val controller = MediaController(this, token)
-            updateFromMetadata(controller.metadata)
+            attachController(MediaController(this, token))
         } else {
-            val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
-            val artist = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: ""
-            val art = extras?.getParcelable<Bitmap>(Notification.EXTRA_LARGE_ICON)
-            if (!title.isNullOrBlank()) {
-                currentTitle = title
-                currentArtist = artist
-                if (art != null) currentArt = art
-                onMediaUpdate?.invoke(currentTitle, currentArtist, currentArt)
-            }
+            readFromActiveSessions(this)
         }
     }
 
@@ -69,11 +70,20 @@ class MediaListenerService : NotificationListenerService() {
             val controllers = mgr.getActiveSessions(component)
             if (controllers.isNotEmpty()) {
                 val spotify = controllers.firstOrNull { it.packageName.contains("spotify") } ?: controllers[0]
-                updateFromMetadata(spotify.metadata)
+                attachController(spotify)
             }
         } catch (_: SecurityException) {
-            // Aún no tiene el permiso de notificaciones activo
+            // Permiso de acceso a notificaciones aún no concedido
         }
+    }
+
+    private fun attachController(controller: MediaController) {
+        if (activeController?.sessionToken != controller.sessionToken) {
+            activeController?.unregisterCallback(mediaCallback)
+            activeController = controller
+            activeController?.registerCallback(mediaCallback)
+        }
+        updateFromMetadata(controller.metadata)
     }
 
     private fun updateFromMetadata(metadata: MediaMetadata?) {
@@ -94,6 +104,7 @@ class MediaListenerService : NotificationListenerService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        activeController?.unregisterCallback(mediaCallback)
         if (instance == this) instance = null
     }
 }
