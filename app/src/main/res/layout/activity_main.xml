@@ -11,7 +11,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="horizontal"
-        android:visibility="gone">
+        android:visibility="visible">
 
         <!-- ZONA DEL MAPA (65%) -->
         <FrameLayout
@@ -120,6 +120,30 @@
                     android:text="En ruta"
                     android:textColor="#FFFFFF"
                     android:textSize="11sp" />
+            </LinearLayout>
+
+            <!-- Señal de límite de velocidad estilo Waze (flota abajo a la izquierda sobre el mapa) -->
+            <LinearLayout
+                android:id="@+id/layoutSpeedLimitSign"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="bottom|start"
+                android:layout_marginStart="10dp"
+                android:layout_marginBottom="56dp"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:background="#FFFFFF"
+                android:visibility="visible">
+
+                <TextView
+                    android:id="@+id/tvSpeedLimit"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:gravity="center"
+                    android:text="90"
+                    android:textColor="#000000"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
             </LinearLayout>
 
             <!-- Barra inferior de ruta activa -->
@@ -329,7 +353,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="MÁX KM/H"
+                        android:text="MÁX"
                         android:textColor="#888888"
                         android:textSize="9sp" />
                 </LinearLayout>
@@ -359,7 +383,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Reproductor tipo Spotify -->
+            <!-- Reproductor tipo Spotify con Volumen [-] Carátula [+] -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
@@ -370,14 +394,45 @@
                 android:padding="10dp"
                 android:gravity="center">
 
-                <ImageView
-                    android:id="@+id/ivAlbumArt"
-                    android:layout_width="82dp"
-                    android:layout_height="82dp"
-                    android:scaleType="centerCrop"
-                    android:background="#2A2A2A"
-                    android:contentDescription="Carátula"
-                    android:layout_marginBottom="6dp" />
+                <!-- Fila: Botón Volumen - | Carátula | Botón Volumen + -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center"
+                    android:layout_marginBottom="6dp">
+
+                    <Button
+                        android:id="@+id/btnVolDown"
+                        android:layout_width="44dp"
+                        android:layout_height="68dp"
+                        android:text="−"
+                        android:textSize="22sp"
+                        android:textStyle="bold"
+                        android:textColor="#FFFFFF"
+                        android:backgroundTint="#262626"
+                        android:padding="0dp" />
+
+                    <ImageView
+                        android:id="@+id/ivAlbumArt"
+                        android:layout_width="86dp"
+                        android:layout_height="86dp"
+                        android:layout_marginHorizontal="10dp"
+                        android:scaleType="centerCrop"
+                        android:background="#2A2A2A"
+                        android:contentDescription="Carátula" />
+
+                    <Button
+                        android:id="@+id/btnVolUp"
+                        android:layout_width="44dp"
+                        android:layout_height="68dp"
+                        android:text="+"
+                        android:textSize="22sp"
+                        android:textStyle="bold"
+                        android:textColor="#FFFFFF"
+                        android:backgroundTint="#262626"
+                        android:padding="0dp" />
+                </LinearLayout>
 
                 <TextView
                     android:id="@+id/tvSongTitle"
@@ -401,7 +456,7 @@
                     android:gravity="center"
                     android:singleLine="true"
                     android:ellipsize="end"
-                    android:layout_marginBottom="10dp" />
+                    android:layout_marginBottom="8dp" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -540,41 +595,51 @@
             android:gravity="center" />
     </LinearLayout>
 
-    <!-- 3. PANEL DE CONFIGURACIÓN, TEMAS, COLORES Y LAUNCHER -->
+    <!-- 3. PANEL DE AJUSTES INTERNO (Superpuesto, no al inicio) -->
     <ScrollView
         android:id="@+id/layoutSetup"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#000000"
-        android:fillViewport="true">
+        android:background="#F0000000"
+        android:fillViewport="true"
+        android:visibility="gone">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center"
             android:orientation="vertical"
-            android:padding="22dp">
-
-            <TextView
-                android:id="@+id/tvSetupTitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="MOTODASH • AJUSTES"
-                android:textColor="#FF2E2E"
-                android:textSize="22sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.15" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Personaliza tu perfil, colores y pantalla de inicio"
-                android:textColor="#AAAAAA"
-                android:textSize="12sp"
-                android:layout_marginBottom="14dp" />
+            android:padding="20dp">
 
             <LinearLayout
-                android:layout_width="500dp"
+                android:layout_width="520dp"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="10dp">
+
+                <TextView
+                    android:id="@+id/tvSetupTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="⚙ AJUSTES • MOTODASH"
+                    android:textColor="#FF2E2E"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnCloseSettings"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:text="CERRAR"
+                    android:textSize="11sp"
+                    android:textColor="#FFFFFF"
+                    android:backgroundTint="#333333" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="520dp"
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
@@ -583,7 +648,7 @@
                     android:id="@+id/etName"
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
-                    android:hint="Tu nombre * (obligatorio)"
+                    android:hint="Tu nombre"
                     android:textColor="#FFFFFF"
                     android:textColorHint="#777777"
                     android:backgroundTint="#FF2E2E"
@@ -601,7 +666,7 @@
                         android:layout_width="0dp"
                         android:layout_height="44dp"
                         android:layout_weight="1"
-                        android:hint="Vehículo (opcional)"
+                        android:hint="Moto / Vehículo"
                         android:textColor="#FFFFFF"
                         android:textColorHint="#777777"
                         android:backgroundTint="#FF2E2E"
@@ -613,14 +678,14 @@
                         android:layout_width="0dp"
                         android:layout_height="44dp"
                         android:layout_weight="0.8"
-                        android:hint="Placa (opcional)"
+                        android:hint="Placa"
                         android:textColor="#FFFFFF"
                         android:textColorHint="#777777"
                         android:backgroundTint="#FF2E2E"
                         android:inputType="textCapCharacters" />
                 </LinearLayout>
 
-                <!-- Selector de Color de Acento (Temas estilo StradaOS) -->
+                <!-- Color de acento -->
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -639,7 +704,7 @@
                     <Button
                         android:id="@+id/btnColorRed"
                         android:layout_width="0dp"
-                        android:layout_height="38dp"
+                        android:layout_height="36dp"
                         android:layout_weight="1"
                         android:text="ROJO"
                         android:textSize="10sp"
@@ -650,7 +715,7 @@
                     <Button
                         android:id="@+id/btnColorBlue"
                         android:layout_width="0dp"
-                        android:layout_height="38dp"
+                        android:layout_height="36dp"
                         android:layout_weight="1"
                         android:text="COBALTO"
                         android:textSize="10sp"
@@ -661,7 +726,7 @@
                     <Button
                         android:id="@+id/btnColorGreen"
                         android:layout_width="0dp"
-                        android:layout_height="38dp"
+                        android:layout_height="36dp"
                         android:layout_weight="1"
                         android:text="VERDE"
                         android:textSize="10sp"
@@ -672,7 +737,7 @@
                     <Button
                         android:id="@+id/btnColorAmber"
                         android:layout_width="0dp"
-                        android:layout_height="38dp"
+                        android:layout_height="36dp"
                         android:layout_weight="1"
                         android:text="ÁMBAR"
                         android:textSize="10sp"
@@ -680,7 +745,7 @@
                         android:backgroundTint="#FFB300" />
                 </LinearLayout>
 
-                <!-- Estilo del Mapa -->
+                <!-- Estilo del mapa -->
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -699,7 +764,7 @@
                     <Button
                         android:id="@+id/btnMapLight"
                         android:layout_width="0dp"
-                        android:layout_height="38dp"
+                        android:layout_height="36dp"
                         android:layout_weight="1"
                         android:text="CLARO (LIBERTY)"
                         android:textSize="10sp"
@@ -710,31 +775,68 @@
                     <Button
                         android:id="@+id/btnMapDark"
                         android:layout_width="0dp"
-                        android:layout_height="38dp"
+                        android:layout_height="36dp"
                         android:layout_weight="1"
-                        android:text="OSCURO (DARK)"
+                        android:text="MINIMALISTA"
                         android:textSize="10sp"
                         android:textColor="#FFFFFF"
                         android:backgroundTint="#1E1E1E" />
                 </LinearLayout>
 
-                <!-- Botón para configurar como Launcher predeterminado -->
+                <!-- Unidad y Límite de velocidad por defecto -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="UNIDAD Y LÍMITE DE RESPALDO (SI LA VÍA NO TIENE DATO)"
+                    android:textColor="#AAAAAA"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:layout_marginBottom="6dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginBottom="12dp">
+
+                    <Button
+                        android:id="@+id/btnUnitToggle"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_weight="1"
+                        android:text="UNIDAD: KM/H"
+                        android:textSize="10sp"
+                        android:textColor="#FFFFFF"
+                        android:backgroundTint="#2B2B2B"
+                        android:layout_marginEnd="6dp" />
+
+                    <Button
+                        android:id="@+id/btnLimitToggle"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_weight="1"
+                        android:text="LÍMITE: 90"
+                        android:textSize="10sp"
+                        android:textColor="#FFFFFF"
+                        android:backgroundTint="#2B2B2B" />
+                </LinearLayout>
+
+                <!-- Sistema: Launcher + Guardar -->
                 <Button
                     android:id="@+id/btnSetHomeLauncher"
                     android:layout_width="match_parent"
-                    android:layout_height="44dp"
+                    android:layout_height="40dp"
                     android:text="ESTABLECER COMO INICIO (LAUNCHER)"
                     android:textSize="11sp"
                     android:textStyle="bold"
                     android:textColor="#FFFFFF"
                     android:backgroundTint="#2B2B2B"
-                    android:layout_marginBottom="10dp" />
+                    android:layout_marginBottom="8dp" />
 
-                <!-- Guardar -->
                 <Button
                     android:id="@+id/btnSaveProfile"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="46dp"
                     android:text="GUARDAR Y VOLVER AL TABLERO"
                     android:textColor="#FFFFFF"
                     android:textStyle="bold"
