@@ -5,7 +5,7 @@
     android:background="#000000"
     android:keepScreenOn="true">
 
-    <!-- 1. TABLERO PRINCIPAL (65% Mapa / 35% Panel Derecho) -->
+    <!-- 1. TABLERO PRINCIPAL (65% Mapa 3D / 35% Panel Derecho) -->
     <LinearLayout
         android:id="@+id/layoutDashboard"
         android:layout_width="match_parent"
@@ -19,7 +19,7 @@
             android:layout_height="match_parent"
             android:layout_weight="65">
 
-            <org.osmdroid.views.MapView
+            <org.maplibre.android.maps.MapView
                 android:id="@+id/mapView"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent" />
@@ -98,10 +98,11 @@
                             android:id="@+id/tvVehicleInfo"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Moto • PLACA"
+                            android:text=""
                             android:textColor="#FF2E2E"
                             android:textSize="9sp"
-                            android:textStyle="bold" />
+                            android:textStyle="bold"
+                            android:visibility="gone" />
                     </LinearLayout>
                 </LinearLayout>
 
@@ -116,21 +117,40 @@
                     android:visibility="gone" />
             </LinearLayout>
 
-            <!-- Info de la ruta activa -->
-            <TextView
-                android:id="@+id/tvRouteInfo"
+            <!-- Barra inferior de ruta activa con botón INICIAR -->
+            <LinearLayout
+                android:id="@+id/layoutRouteBar"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="bottom|start"
                 android:layout_margin="10dp"
-                android:paddingHorizontal="12dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="#E6111111"
+                android:paddingHorizontal="10dp"
                 android:paddingVertical="6dp"
-                android:background="#E6000000"
-                android:text=""
-                android:textColor="#FFFFFF"
-                android:textSize="13sp"
-                android:textStyle="bold"
-                android:visibility="gone" />
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tvRouteInfo"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text=""
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:layout_marginEnd="10dp" />
+
+                <Button
+                    android:id="@+id/btnStartNavigation"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:text="INICIAR"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:textColor="#FFFFFF"
+                    android:backgroundTint="#1DB954" />
+            </LinearLayout>
 
             <!-- Botón centrar GPS -->
             <Button
@@ -145,7 +165,7 @@
                 android:backgroundTint="#CC000000" />
         </FrameLayout>
 
-        <!-- PANEL LATERAL DERECHO (35%): Velocímetro + Reproductor con carátula -->
+        <!-- PANEL LATERAL DERECHO (35%): Velocímetro + Reproductor limpio -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
@@ -224,17 +244,17 @@
                 android:layout_marginTop="10dp"
                 android:orientation="vertical"
                 android:background="#1A1A1A"
-                android:padding="12dp"
+                android:padding="14dp"
                 android:gravity="center">
 
                 <ImageView
                     android:id="@+id/ivAlbumArt"
-                    android:layout_width="96dp"
-                    android:layout_height="96dp"
+                    android:layout_width="112dp"
+                    android:layout_height="112dp"
                     android:scaleType="centerCrop"
                     android:background="#2A2A2A"
                     android:contentDescription="Carátula"
-                    android:layout_marginBottom="8dp" />
+                    android:layout_marginBottom="10dp" />
 
                 <TextView
                     android:id="@+id/tvSongTitle"
@@ -242,7 +262,7 @@
                     android:layout_height="wrap_content"
                     android:text="Sin reproducción"
                     android:textColor="#FFFFFF"
-                    android:textSize="14sp"
+                    android:textSize="15sp"
                     android:textStyle="bold"
                     android:gravity="center"
                     android:singleLine="true"
@@ -252,15 +272,15 @@
                     android:id="@+id/tvSongArtist"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Abre Spotify"
+                    android:text="Toca Play para iniciar"
                     android:textColor="#AAAAAA"
                     android:textSize="12sp"
                     android:gravity="center"
                     android:singleLine="true"
                     android:ellipsize="end"
-                    android:layout_marginBottom="10dp" />
+                    android:layout_marginBottom="14dp" />
 
-                <!-- Controles bien espaciados -->
+                <!-- Controles grandes -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -270,10 +290,10 @@
                     <Button
                         android:id="@+id/btnPrevTrack"
                         android:layout_width="0dp"
-                        android:layout_height="46dp"
+                        android:layout_height="52dp"
                         android:layout_weight="1"
                         android:text="⏮"
-                        android:textSize="18sp"
+                        android:textSize="20sp"
                         android:textColor="#FFFFFF"
                         android:backgroundTint="#2B2B2B"
                         android:padding="0dp"
@@ -282,10 +302,10 @@
                     <Button
                         android:id="@+id/btnPlayPause"
                         android:layout_width="0dp"
-                        android:layout_height="46dp"
+                        android:layout_height="52dp"
                         android:layout_weight="1.2"
                         android:text="⏯"
-                        android:textSize="20sp"
+                        android:textSize="22sp"
                         android:textColor="#FFFFFF"
                         android:backgroundTint="#1DB954"
                         android:padding="0dp"
@@ -294,42 +314,14 @@
                     <Button
                         android:id="@+id/btnNextTrack"
                         android:layout_width="0dp"
-                        android:layout_height="46dp"
+                        android:layout_height="52dp"
                         android:layout_weight="1"
                         android:text="⏭"
-                        android:textSize="18sp"
+                        android:textSize="20sp"
                         android:textColor="#FFFFFF"
                         android:backgroundTint="#2B2B2B"
                         android:padding="0dp"
                         android:layout_marginStart="6dp" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:layout_marginTop="8dp">
-
-                    <Button
-                        android:id="@+id/btnOpenSpotify"
-                        android:layout_width="0dp"
-                        android:layout_height="36dp"
-                        android:layout_weight="1"
-                        android:text="ABRIR SPOTIFY"
-                        android:textSize="10sp"
-                        android:textColor="#FFFFFF"
-                        android:backgroundTint="#252525"
-                        android:layout_marginEnd="4dp" />
-
-                    <Button
-                        android:id="@+id/btnEnableNotif"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:text="CARÁTULA"
-                        android:textSize="10sp"
-                        android:textColor="#1DB954"
-                        android:backgroundTint="#252525"
-                        android:visibility="gone" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
@@ -371,7 +363,7 @@
                 android:id="@+id/etName"
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
-                android:hint="Tu nombre (ej. Neiser)"
+                android:hint="Tu nombre * (obligatorio)"
                 android:textColor="#FFFFFF"
                 android:textColorHint="#777777"
                 android:backgroundTint="#FF2E2E"
@@ -382,7 +374,7 @@
                 android:id="@+id/etVehicle"
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
-                android:hint="Vehículo (ej. Shineray Super Sport 300)"
+                android:hint="Vehículo (opcional)"
                 android:textColor="#FFFFFF"
                 android:textColorHint="#777777"
                 android:backgroundTint="#FF2E2E"
@@ -393,7 +385,7 @@
                 android:id="@+id/etPlate"
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
-                android:hint="Placa (ej. ABC-123D)"
+                android:hint="Placa (opcional)"
                 android:textColor="#FFFFFF"
                 android:textColorHint="#777777"
                 android:backgroundTint="#FF2E2E"
