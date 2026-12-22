@@ -5,7 +5,7 @@
     android:background="#000000"
     android:keepScreenOn="true">
 
-    <!-- 1. TABLERO PRINCIPAL -->
+    <!-- 1. TABLERO PRINCIPAL (65% Mapa / 35% Panel Derecho) -->
     <LinearLayout
         android:id="@+id/layoutDashboard"
         android:layout_width="match_parent"
@@ -13,93 +13,110 @@
         android:orientation="horizontal"
         android:visibility="gone">
 
-        <!-- ZONA DEL MAPA (74% del ancho) -->
+        <!-- ZONA DEL MAPA (65%) -->
         <FrameLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="74">
+            android:layout_weight="65">
 
             <org.osmdroid.views.MapView
                 android:id="@+id/mapView"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent" />
 
-            <!-- Barra superior flotante: Buscador de ruta + Perfil pequeño -->
+            <!-- Barra superior flotante: Buscador con sugerencias + Perfil pequeño -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:padding="8dp"
-                android:background="#CC000000"
-                android:gravity="center_vertical">
+                android:orientation="vertical"
+                android:padding="8dp">
 
-                <EditText
-                    android:id="@+id/etDestination"
-                    android:layout_width="0dp"
-                    android:layout_height="40dp"
-                    android:layout_weight="1"
-                    android:hint="Destino (ej. Guayaquil, Cuenca)"
-                    android:textColor="#FFFFFF"
-                    android:textColorHint="#AAAAAA"
-                    android:textSize="13sp"
-                    android:background="#262626"
-                    android:paddingHorizontal="12dp"
-                    android:singleLine="true"
-                    android:imeOptions="actionSearch" />
-
-                <Button
-                    android:id="@+id/btnSearchRoute"
-                    android:layout_width="wrap_content"
-                    android:layout_height="40dp"
-                    android:layout_marginStart="6dp"
-                    android:text="IR"
-                    android:textSize="12sp"
-                    android:textStyle="bold"
-                    android:textColor="#FFFFFF"
-                    android:backgroundTint="#FF2E2E" />
-
-                <Button
-                    android:id="@+id/btnClearRoute"
-                    android:layout_width="wrap_content"
-                    android:layout_height="40dp"
-                    android:layout_marginStart="4dp"
-                    android:text="X"
-                    android:textSize="12sp"
-                    android:textColor="#FFFFFF"
-                    android:backgroundTint="#444444"
-                    android:visibility="gone" />
-
-                <!-- Perfil compacto en la esquina -->
                 <LinearLayout
-                    android:id="@+id/btnEditProfile"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:gravity="end"
-                    android:layout_marginStart="10dp"
-                    android:paddingHorizontal="4dp">
+                    android:orientation="horizontal"
+                    android:background="#DD111111"
+                    android:padding="6dp"
+                    android:gravity="center_vertical">
 
-                    <TextView
-                        android:id="@+id/tvGreeting"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Piloto"
+                    <EditText
+                        android:id="@+id/etDestination"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:hint="Buscar destino (ej. Gua...)"
                         android:textColor="#FFFFFF"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
+                        android:textColorHint="#AAAAAA"
+                        android:textSize="13sp"
+                        android:background="#262626"
+                        android:paddingHorizontal="12dp"
+                        android:singleLine="true"
+                        android:imeOptions="actionSearch" />
 
-                    <TextView
-                        android:id="@+id/tvVehicleInfo"
+                    <Button
+                        android:id="@+id/btnSearchRoute"
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:layout_marginStart="6dp"
+                        android:text="IR"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:textColor="#FFFFFF"
+                        android:backgroundTint="#FF2E2E" />
+
+                    <Button
+                        android:id="@+id/btnClearRoute"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:layout_marginStart="4dp"
+                        android:padding="0dp"
+                        android:text="X"
+                        android:textSize="12sp"
+                        android:textColor="#FFFFFF"
+                        android:backgroundTint="#444444"
+                        android:visibility="gone" />
+
+                    <!-- Perfil compacto en la esquina -->
+                    <LinearLayout
+                        android:id="@+id/btnEditProfile"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Moto • PLACA"
-                        android:textColor="#FF2E2E"
-                        android:textSize="10sp"
-                        android:textStyle="bold" />
+                        android:orientation="vertical"
+                        android:gravity="end"
+                        android:layout_marginStart="8dp">
+
+                        <TextView
+                            android:id="@+id/tvGreeting"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Piloto"
+                            android:textColor="#FFFFFF"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvVehicleInfo"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Moto • PLACA"
+                            android:textColor="#FF2E2E"
+                            android:textSize="9sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
                 </LinearLayout>
+
+                <!-- Lista desplegable de sugerencias -->
+                <ListView
+                    android:id="@+id/lvSuggestions"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="#EE181818"
+                    android:divider="#333333"
+                    android:dividerHeight="1dp"
+                    android:visibility="gone" />
             </LinearLayout>
 
-            <!-- Info de la ruta activa (distancia y tiempo) -->
+            <!-- Info de la ruta activa -->
             <TextView
                 android:id="@+id/tvRouteInfo"
                 android:layout_width="wrap_content"
@@ -115,7 +132,7 @@
                 android:textStyle="bold"
                 android:visibility="gone" />
 
-            <!-- Botón flotante centrar GPS -->
+            <!-- Botón centrar GPS -->
             <Button
                 android:id="@+id/btnCenterMap"
                 android:layout_width="wrap_content"
@@ -128,168 +145,193 @@
                 android:backgroundTint="#CC000000" />
         </FrameLayout>
 
-        <!-- PANEL LATERAL DERECHO COMPACTO (26% del ancho) -->
+        <!-- PANEL LATERAL DERECHO (35%): Velocímetro + Reproductor con carátula -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="26"
+            android:layout_weight="35"
             android:orientation="vertical"
             android:background="#121212"
-            android:padding="10dp">
+            android:padding="12dp">
 
-            <!-- Hora + estado GPS -->
+            <!-- Fila superior: Hora + Velocímetro compacto + GPS -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
-                android:gravity="center_vertical">
+                android:gravity="center_vertical"
+                android:background="#1C1C1C"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp">
 
-                <TextClock
+                <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:format12Hour="hh:mm a"
-                    android:format24Hour="HH:mm"
-                    android:textColor="#FFFFFF"
-                    android:textSize="18sp"
-                    android:textStyle="bold" />
+                    android:orientation="vertical">
 
-                <TextView
-                    android:id="@+id/tvGpsStatus"
+                    <TextClock
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:format12Hour="hh:mm a"
+                        android:format24Hour="HH:mm"
+                        android:textColor="#FFFFFF"
+                        android:textSize="18sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvGpsStatus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="GPS..."
+                        android:textColor="#AAAAAA"
+                        android:textSize="10sp" />
+                </LinearLayout>
+
+                <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="GPS..."
-                    android:textColor="#AAAAAA"
-                    android:textSize="10sp" />
+                    android:orientation="horizontal"
+                    android:gravity="bottom">
+
+                    <TextView
+                        android:id="@+id/tvSpeed"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="0"
+                        android:textColor="#FFFFFF"
+                        android:textSize="40sp"
+                        android:textStyle="bold"
+                        android:includeFontPadding="false" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_marginBottom="6dp"
+                        android:text="KM/H"
+                        android:textColor="#FF2E2E"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
             </LinearLayout>
 
-            <!-- Velocímetro compacto -->
+            <!-- Tarjeta del Reproductor tipo Spotify -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1"
-                android:gravity="center"
-                android:orientation="vertical">
+                android:layout_marginTop="10dp"
+                android:orientation="vertical"
+                android:background="#1A1A1A"
+                android:padding="12dp"
+                android:gravity="center">
+
+                <ImageView
+                    android:id="@+id/ivAlbumArt"
+                    android:layout_width="96dp"
+                    android:layout_height="96dp"
+                    android:scaleType="centerCrop"
+                    android:background="#2A2A2A"
+                    android:contentDescription="Carátula"
+                    android:layout_marginBottom="8dp" />
 
                 <TextView
-                    android:id="@+id/tvSpeed"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="0"
-                    android:textColor="#FFFFFF"
-                    android:textSize="54sp"
-                    android:textStyle="bold"
-                    android:includeFontPadding="false" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="KM/H"
-                    android:textColor="#FF2E2E"
-                    android:textSize="12sp"
-                    android:textStyle="bold"
-                    android:letterSpacing="0.15" />
-
-                <TextView
-                    android:id="@+id/tvOdometer"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="0.0 / 2000 km"
-                    android:textColor="#CCCCCC"
-                    android:textSize="11sp"
-                    android:layout_marginTop="4dp" />
-
-                <ProgressBar
-                    android:id="@+id/progressOil"
-                    style="?android:attr/progressBarStyleHorizontal"
+                    android:id="@+id/tvSongTitle"
                     android:layout_width="match_parent"
-                    android:layout_height="5dp"
-                    android:max="2000"
-                    android:progress="0"
-                    android:progressTint="#FF2E2E"
-                    android:progressBackgroundTint="#2A2A2A"
-                    android:layout_marginTop="3dp" />
+                    android:layout_height="wrap_content"
+                    android:text="Sin reproducción"
+                    android:textColor="#FFFFFF"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:gravity="center"
+                    android:singleLine="true"
+                    android:ellipsize="marquee" />
+
+                <TextView
+                    android:id="@+id/tvSongArtist"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Abre Spotify"
+                    android:textColor="#AAAAAA"
+                    android:textSize="12sp"
+                    android:gravity="center"
+                    android:singleLine="true"
+                    android:ellipsize="end"
+                    android:layout_marginBottom="10dp" />
+
+                <!-- Controles bien espaciados -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center">
+
+                    <Button
+                        android:id="@+id/btnPrevTrack"
+                        android:layout_width="0dp"
+                        android:layout_height="46dp"
+                        android:layout_weight="1"
+                        android:text="⏮"
+                        android:textSize="18sp"
+                        android:textColor="#FFFFFF"
+                        android:backgroundTint="#2B2B2B"
+                        android:padding="0dp"
+                        android:layout_marginEnd="6dp" />
+
+                    <Button
+                        android:id="@+id/btnPlayPause"
+                        android:layout_width="0dp"
+                        android:layout_height="46dp"
+                        android:layout_weight="1.2"
+                        android:text="⏯"
+                        android:textSize="20sp"
+                        android:textColor="#FFFFFF"
+                        android:backgroundTint="#1DB954"
+                        android:padding="0dp"
+                        android:layout_marginHorizontal="2dp" />
+
+                    <Button
+                        android:id="@+id/btnNextTrack"
+                        android:layout_width="0dp"
+                        android:layout_height="46dp"
+                        android:layout_weight="1"
+                        android:text="⏭"
+                        android:textSize="18sp"
+                        android:textColor="#FFFFFF"
+                        android:backgroundTint="#2B2B2B"
+                        android:padding="0dp"
+                        android:layout_marginStart="6dp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginTop="8dp">
+
+                    <Button
+                        android:id="@+id/btnOpenSpotify"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_weight="1"
+                        android:text="ABRIR SPOTIFY"
+                        android:textSize="10sp"
+                        android:textColor="#FFFFFF"
+                        android:backgroundTint="#252525"
+                        android:layout_marginEnd="4dp" />
+
+                    <Button
+                        android:id="@+id/btnEnableNotif"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:text="CARÁTULA"
+                        android:textSize="10sp"
+                        android:textColor="#1DB954"
+                        android:backgroundTint="#252525"
+                        android:visibility="gone" />
+                </LinearLayout>
             </LinearLayout>
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:background="#2A2A2A"
-                android:layout_marginVertical="8dp" />
-
-            <!-- Reproductor Spotify -->
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="SPOTIFY"
-                android:textColor="#1DB954"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:gravity="center"
-                android:layout_marginBottom="4dp" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center"
-                android:layout_marginBottom="6dp">
-
-                <Button
-                    android:id="@+id/btnPrevTrack"
-                    android:layout_width="0dp"
-                    android:layout_height="46dp"
-                    android:layout_weight="1"
-                    android:text="|&lt;"
-                    android:textSize="15sp"
-                    android:textStyle="bold"
-                    android:textColor="#FFFFFF"
-                    android:backgroundTint="#262626"
-                    android:layout_marginEnd="3dp" />
-
-                <Button
-                    android:id="@+id/btnPlayPause"
-                    android:layout_width="0dp"
-                    android:layout_height="46dp"
-                    android:layout_weight="1.2"
-                    android:text="&gt; / ||"
-                    android:textSize="13sp"
-                    android:textStyle="bold"
-                    android:textColor="#FFFFFF"
-                    android:backgroundTint="#1DB954"
-                    android:layout_marginHorizontal="2dp" />
-
-                <Button
-                    android:id="@+id/btnNextTrack"
-                    android:layout_width="0dp"
-                    android:layout_height="46dp"
-                    android:layout_weight="1"
-                    android:text="&gt;|"
-                    android:textSize="15sp"
-                    android:textStyle="bold"
-                    android:textColor="#FFFFFF"
-                    android:backgroundTint="#262626"
-                    android:layout_marginStart="3dp" />
-            </LinearLayout>
-
-            <Button
-                android:id="@+id/btnOpenSpotify"
-                android:layout_width="match_parent"
-                android:layout_height="34dp"
-                android:text="ABRIR SPOTIFY"
-                android:textSize="10sp"
-                android:textColor="#FFFFFF"
-                android:backgroundTint="#1E1E1E" />
-
-            <Button
-                android:id="@+id/btnResetOdometer"
-                android:layout_width="match_parent"
-                android:layout_height="30dp"
-                android:layout_marginTop="4dp"
-                android:text="REINICIAR ACEITE"
-                android:textSize="9sp"
-                android:textColor="#AAAAAA"
-                android:backgroundTint="#181818" />
         </LinearLayout>
     </LinearLayout>
 
