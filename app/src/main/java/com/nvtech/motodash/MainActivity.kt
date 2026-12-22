@@ -1,8 +1,10 @@
 package com.nvtech.motodash
 
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.location.Location
@@ -10,6 +12,7 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.media.AudioManager
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -68,11 +71,18 @@ class MainActivity : AppCompatActivity(), LocationListener {
     private lateinit var layoutDashboard: LinearLayout
     private lateinit var layoutSetup: LinearLayout
     private lateinit var layoutRouteBar: LinearLayout
+    private lateinit var layoutTripStats: LinearLayout
 
     private lateinit var tvGreeting: TextView
     private lateinit var tvVehicleInfo: TextView
     private lateinit var tvSpeed: TextView
     private lateinit var tvGpsStatus: TextView
+    private lateinit var tvBattery: TextView
+    private lateinit var tvWeather: TextView
+    private lateinit var tvRoadName: TextView
+    private lateinit var tvTripKm: TextView
+    private lateinit var tvMaxSpeed: TextView
+    private lateinit var tvAltitude: TextView
     private lateinit var tvRouteInfo: TextView
 
     private lateinit var ivAlbumArt: ImageView
@@ -96,6 +106,11 @@ class MainActivity : AppCompatActivity(), LocationListener {
 
     private var lastLocation: Location? = null
     private var isNavigating: Boolean = false
+    private var tripDistanceMeters: Double = 0.0
+    private var maxSpeedKmh: Int = 0
+    private var lastWeatherFetchMs: Long = 0L
+    private var lastRoadFetchMs: Long = 0L
+
     private val searchHandler = Handler(Looper.getMainLooper())
     private var searchRunnable: Runnable? = null
     private var currentSuggestions: List<PlaceSuggestion> = emptyList()
@@ -105,10 +120,27 @@ class MainActivity : AppCompatActivity(), LocationListener {
     private val routeSourceId = "route-source"
     private val routeLayerId = "route-layer"
 
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+            if (level >= 0 && scale > 0) {
+                val pct = (level * 100) / scale
+                tvBattery.text = "$pct%"
+                tvBattery.setTextColor(
+                    when {
+                        pct <= 20 -> Color.parseColor("#FF2E2E")
+                        pct <= 40 -> Color.parseColor("#FFA500")
+                        else -> Color.parseColor("#1DB954")
+                    }
+                )
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Inicializar MapLibre antes de setContentView
         MapLibre.getInstance(this)
         setContentView(R.layout.activity_main)
         enableFullScreen()
@@ -116,11 +148,18 @@ class MainActivity : AppCompatActivity(), LocationListener {
         layoutDashboard = findViewById(R.id.layoutDashboard)
         layoutSetup = findViewById(R.id.layoutSetup)
         layoutRouteBar = findViewById(R.id.layoutRouteBar)
+        layoutTripStats = findViewById(R.id.layoutTripStats)
 
         tvGreeting = findViewById(R.id.tvGreeting)
         tvVehicleInfo = findViewById(R.id.tvVehicleInfo)
         tvSpeed = findViewById(R.id.tvSpeed)
         tvGpsStatus = findViewById(R.id.tvGpsStatus)
+        tvBattery = findViewById(R.id.tvBattery)
+        tvWeather = findViewById(R.id.tvWeather)
+        tvRoadName = findViewById(R.id.tvRoadName)
+        tvTripKm = findViewById(R.id.tvTripKm)
+        tvMaxSpeed = findViewById(R.id.tvMaxSpeed)
+        tvAltitude = findViewById(R.id.tvAltitude)
         tvRouteInfo = findViewById(R.id.tvRouteInfo)
 
         ivAlbumArt = findViewById(R.id.ivAlbumArt)
@@ -140,11 +179,18 @@ class MainActivity : AppCompatActivity(), LocationListener {
         locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
-        // Cargar mapa vectorial oscuro gratuito (OpenFreeMap Dark)
+        // Tocar la barra de Trip / Máx para reiniciar el viaje
+        layoutTripStats.setOnClickListener {
+            tripDistanceMeters = 0.0
+            maxSpeedKmh = 0
+            tvTripKm.text = "0.0"
+            tvMaxSpeed.text = "0"
+            Toast.makeText(this, "Viaje reiniciado", Toast.LENGTH_SHORT).show()
+        }
+
         mapView.getMapAsync { map ->
             mapLibreMap = map
             map.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
-                // Fuente y capa para la línea de la ruta en rojo
                 routeSource = GeoJsonSource(routeSourceId, FeatureCollection.fromFeatures(emptyList()))
                 style.addSource(routeSource!!)
                 val lineLayer = LineLayer(routeLayerId, routeSourceId).withProperties(
@@ -155,7 +201,6 @@ class MainActivity : AppCompatActivity(), LocationListener {
                 )
                 style.addLayer(lineLayer)
 
-                // Posición inicial (Machala)
                 map.cameraPosition = CameraPosition.Builder()
                     .target(LatLng(-3.2581, -79.9554))
                     .zoom(14.0)
@@ -166,7 +211,9 @@ class MainActivity : AppCompatActivity(), LocationListener {
             }
         }
 
-        // Autocompletado de destinos mientras escribes
+        // Clima inicial
+        fetchWeather(-3.2581, -79.9554)
+
         etDestination.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -204,7 +251,6 @@ class MainActivity : AppCompatActivity(), LocationListener {
             }
         }
 
-        // Botón INICIAR: cambia la cámara a perspectiva 3D inclinada (55°) tipo Google Maps
         btnStartNavigation.setOnClickListener {
             isNavigating = !isNavigating
             if (isNavigating) {
@@ -244,11 +290,9 @@ class MainActivity : AppCompatActivity(), LocationListener {
             } ?: Toast.makeText(this, "Esperando señal GPS...", Toast.LENGTH_SHORT).show()
         }
 
-        // Perfil
         findViewById<Button>(R.id.btnSaveProfile).setOnClickListener { saveProfile() }
         findViewById<LinearLayout>(R.id.btnEditProfile).setOnClickListener { showSetupScreen() }
 
-        // Controles multimedia con refresco automático de carátula y metadata
         findViewById<Button>(R.id.btnPrevTrack).setOnClickListener {
             sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
             searchHandler.postDelayed({ syncCurrentMediaInfo() }, 600)
@@ -277,6 +321,50 @@ class MainActivity : AppCompatActivity(), LocationListener {
             checkAndStartGps()
         } else {
             showSetupScreen()
+        }
+    }
+
+    private fun fetchWeather(lat: Double, lon: Double) {
+        val now = System.currentTimeMillis()
+        if (now - lastWeatherFetchMs < 600_000L && lastWeatherFetchMs != 0L) return
+        lastWeatherFetchMs = now
+        thread {
+            try {
+                val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current_weather=true"
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    setRequestProperty("User-Agent", "MotoDashNVTech/1.0")
+                    connectTimeout = 7000
+                    readTimeout = 7000
+                }
+                val json = JSONObject(conn.inputStream.bufferedReader().readText())
+                val current = json.getJSONObject("current_weather")
+                val temp = current.getDouble("temperature").toInt()
+                runOnUiThread { tvWeather.text = "${temp}°C" }
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun fetchRoadName(lat: Double, lon: Double) {
+        val now = System.currentTimeMillis()
+        if (now - lastRoadFetchMs < 15_000L && lastRoadFetchMs != 0L) return
+        lastRoadFetchMs = now
+        thread {
+            try {
+                val url = "https://nominatim.openstreetmap.org/reverse?format=json&lat=$lat&lon=$lon&zoom=17"
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    setRequestProperty("User-Agent", "MotoDashNVTech/1.0")
+                    connectTimeout = 7000
+                    readTimeout = 7000
+                }
+                val json = JSONObject(conn.inputStream.bufferedReader().readText())
+                val addr = json.optJSONObject("address")
+                val road = addr?.optString("road").orEmpty()
+                    .ifEmpty { addr?.optString("suburb").orEmpty() }
+                    .ifEmpty { addr?.optString("city").orEmpty() }
+                if (road.isNotEmpty()) {
+                    runOnUiThread { tvRoadName.text = road }
+                }
+            } catch (_: Exception) {}
         }
     }
 
@@ -536,9 +624,32 @@ class MainActivity : AppCompatActivity(), LocationListener {
     }
 
     override fun onLocationChanged(location: Location) {
-        tvSpeed.text = (location.speed * 3.6f).toInt().toString()
+        val speedKmh = (location.speed * 3.6f).toInt()
+        tvSpeed.text = speedKmh.toString()
         tvGpsStatus.text = "GPS ±${location.accuracy.toInt()}m"
+
+        if (speedKmh > maxSpeedKmh) {
+            maxSpeedKmh = speedKmh
+            tvMaxSpeed.text = maxSpeedKmh.toString()
+        }
+
+        if (location.hasAltitude()) {
+            tvAltitude.text = "${location.altitude.toInt()}m"
+        }
+
+        lastLocation?.let { prev ->
+            val delta = prev.distanceTo(location)
+            // Evitar saltos falsos de GPS
+            if (delta in 2f..200f && speedKmh >= 2) {
+                tripDistanceMeters += delta
+                tvTripKm.text = String.format(Locale.US, "%.1f", tripDistanceMeters / 1000.0)
+            }
+        }
+
         lastLocation = location
+        fetchWeather(location.latitude, location.longitude)
+        fetchRoadName(location.latitude, location.longitude)
+
         if (isNavigating) {
             val cam = CameraPosition.Builder()
                 .target(LatLng(location.latitude, location.longitude))
@@ -570,11 +681,13 @@ class MainActivity : AppCompatActivity(), LocationListener {
         super.onResume()
         enableFullScreen()
         syncCurrentMediaInfo()
+        registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         mapView.onResume()
     }
 
     override fun onPause() {
         super.onPause()
+        try { unregisterReceiver(batteryReceiver) } catch (_: Exception) {}
         mapView.onPause()
     }
 
