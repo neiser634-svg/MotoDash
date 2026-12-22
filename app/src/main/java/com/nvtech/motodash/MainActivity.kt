@@ -303,6 +303,7 @@ class MainActivity : AppCompatActivity(), LocationListener {
     private fun syncCurrentMediaInfo() {
         val enabled = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
         if (enabled) {
+            MediaListenerService.refreshNow(this)
             tvSongTitle.text = MediaListenerService.currentTitle
             tvSongArtist.text = MediaListenerService.currentArtist
             MediaListenerService.currentArt?.let { ivAlbumArt.setImageBitmap(it) }
