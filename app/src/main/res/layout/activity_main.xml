@@ -24,7 +24,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent" />
 
-            <!-- Barra superior flotante: Buscador + sugerencias -->
+            <!-- Buscador flotante -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -77,7 +77,6 @@
                         android:visibility="gone" />
                 </LinearLayout>
 
-                <!-- Lista desplegable de sugerencias -->
                 <ListView
                     android:id="@+id/lvSuggestions"
                     android:layout_width="match_parent"
@@ -88,7 +87,7 @@
                     android:visibility="gone" />
             </LinearLayout>
 
-            <!-- Etiqueta flotante de clima + calle actual (Estilo StradaOS) -->
+            <!-- Etiqueta flotante de clima + calle actual -->
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -123,7 +122,7 @@
                     android:textSize="11sp" />
             </LinearLayout>
 
-            <!-- Barra inferior de ruta activa con botón INICIAR -->
+            <!-- Barra inferior de ruta activa -->
             <LinearLayout
                 android:id="@+id/layoutRouteBar"
                 android:layout_width="wrap_content"
@@ -158,20 +157,37 @@
                     android:backgroundTint="#1DB954" />
             </LinearLayout>
 
-            <!-- Botón centrar GPS -->
-            <Button
-                android:id="@+id/btnCenterMap"
+            <!-- Botones flotantes inferiores derecha del mapa: CENTRAR + APPS -->
+            <LinearLayout
                 android:layout_width="wrap_content"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:layout_gravity="bottom|end"
                 android:layout_margin="10dp"
-                android:text="CENTRAR"
-                android:textSize="11sp"
-                android:textColor="#FFFFFF"
-                android:backgroundTint="#CC000000" />
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnCenterMap"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:layout_marginEnd="6dp"
+                    android:text="CENTRAR"
+                    android:textSize="11sp"
+                    android:textColor="#FFFFFF"
+                    android:backgroundTint="#CC000000" />
+
+                <Button
+                    android:id="@+id/btnOpenApps"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:text="APPS"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:textColor="#FFFFFF"
+                    android:backgroundTint="#CC222222" />
+            </LinearLayout>
         </FrameLayout>
 
-        <!-- PANEL LATERAL DERECHO (35%): Cockpit + Viaje + Reproductor + Perfil -->
+        <!-- PANEL LATERAL DERECHO (35%) -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
@@ -180,7 +196,7 @@
             android:background="#121212"
             android:padding="10dp">
 
-            <!-- Fila superior: Hora + Batería + Velocímetro + GPS -->
+            <!-- Hora + Batería + Velocímetro -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -247,6 +263,7 @@
                         android:includeFontPadding="false" />
 
                     <TextView
+                        android:id="@+id/tvSpeedUnit"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
@@ -258,7 +275,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Barra de Telemetría de Viaje (Trip / Máxima / Altitud) - Toca para reiniciar -->
+            <!-- Barra de Telemetría (Trip / Máx / Altitud) -->
             <LinearLayout
                 android:id="@+id/layoutTripStats"
                 android:layout_width="match_parent"
@@ -342,7 +359,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Tarjeta del Reproductor tipo Spotify -->
+            <!-- Reproductor tipo Spotify -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
@@ -355,8 +372,8 @@
 
                 <ImageView
                     android:id="@+id/ivAlbumArt"
-                    android:layout_width="86dp"
-                    android:layout_height="86dp"
+                    android:layout_width="82dp"
+                    android:layout_height="82dp"
                     android:scaleType="centerCrop"
                     android:background="#2A2A2A"
                     android:contentDescription="Carátula"
@@ -386,7 +403,6 @@
                     android:ellipsize="end"
                     android:layout_marginBottom="10dp" />
 
-                <!-- Controles grandes -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -431,7 +447,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Perfil estético en la esquina inferior derecha -->
+            <!-- Barra inferior: Piloto + Botón AJUSTES -->
             <LinearLayout
                 android:id="@+id/btnEditProfile"
                 android:layout_width="match_parent"
@@ -439,7 +455,9 @@
                 android:layout_marginTop="6dp"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:paddingHorizontal="6dp">
+                android:background="#1A1A1A"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="6dp">
 
                 <TextView
                     android:id="@+id/tvGreeting"
@@ -455,90 +473,274 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:gravity="end"
+                    android:gravity="center"
                     android:text=""
                     android:textColor="#FF2E2E"
                     android:textSize="10sp"
                     android:textStyle="bold"
                     android:visibility="gone" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="⚙ AJUSTES"
+                    android:textColor="#AAAAAA"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 
-    <!-- 2. PANTALLA DE BIENVENIDA / CONFIGURACIÓN -->
+    <!-- 2. CAJÓN DE APPS ESTILO ANDROID AUTO -->
     <LinearLayout
+        android:id="@+id/layoutAppsDrawer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#E60A0A0A"
+        android:orientation="vertical"
+        android:padding="18dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="12dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="APLICACIONES"
+                android:textColor="#FFFFFF"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.1" />
+
+            <Button
+                android:id="@+id/btnCloseApps"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:text="CERRAR"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:textColor="#FFFFFF"
+                android:backgroundTint="#333333" />
+        </LinearLayout>
+
+        <GridView
+            android:id="@+id/gvApps"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:numColumns="6"
+            android:verticalSpacing="14dp"
+            android:horizontalSpacing="10dp"
+            android:gravity="center" />
+    </LinearLayout>
+
+    <!-- 3. PANEL DE CONFIGURACIÓN, TEMAS, COLORES Y LAUNCHER -->
+    <ScrollView
         android:id="@+id/layoutSetup"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="#000000"
-        android:gravity="center"
-        android:orientation="vertical"
-        android:padding="28dp">
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="MOTODASH"
-            android:textColor="#FF2E2E"
-            android:textSize="28sp"
-            android:textStyle="bold"
-            android:letterSpacing="0.2" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Configura tu perfil de piloto"
-            android:textColor="#AAAAAA"
-            android:textSize="14sp"
-            android:layout_marginBottom="18dp" />
+        android:fillViewport="true">
 
         <LinearLayout
-            android:layout_width="420dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="22dp">
 
-            <EditText
-                android:id="@+id/etName"
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:hint="Tu nombre * (obligatorio)"
-                android:textColor="#FFFFFF"
-                android:textColorHint="#777777"
-                android:backgroundTint="#FF2E2E"
-                android:inputType="textPersonName"
-                android:layout_marginBottom="10dp" />
-
-            <EditText
-                android:id="@+id/etVehicle"
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:hint="Vehículo (opcional)"
-                android:textColor="#FFFFFF"
-                android:textColorHint="#777777"
-                android:backgroundTint="#FF2E2E"
-                android:inputType="textCapWords"
-                android:layout_marginBottom="10dp" />
-
-            <EditText
-                android:id="@+id/etPlate"
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:hint="Placa (opcional)"
-                android:textColor="#FFFFFF"
-                android:textColorHint="#777777"
-                android:backgroundTint="#FF2E2E"
-                android:inputType="textCapCharacters"
-                android:layout_marginBottom="16dp" />
-
-            <Button
-                android:id="@+id/btnSaveProfile"
-                android:layout_width="match_parent"
-                android:layout_height="52dp"
-                android:text="GUARDAR E INICIAR TABLERO"
-                android:textColor="#FFFFFF"
+            <TextView
+                android:id="@+id/tvSetupTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="MOTODASH • AJUSTES"
+                android:textColor="#FF2E2E"
+                android:textSize="22sp"
                 android:textStyle="bold"
-                android:backgroundTint="#FF2E2E" />
+                android:letterSpacing="0.15" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Personaliza tu perfil, colores y pantalla de inicio"
+                android:textColor="#AAAAAA"
+                android:textSize="12sp"
+                android:layout_marginBottom="14dp" />
+
+            <LinearLayout
+                android:layout_width="500dp"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <!-- Datos del piloto -->
+                <EditText
+                    android:id="@+id/etName"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:hint="Tu nombre * (obligatorio)"
+                    android:textColor="#FFFFFF"
+                    android:textColorHint="#777777"
+                    android:backgroundTint="#FF2E2E"
+                    android:inputType="textPersonName"
+                    android:layout_marginBottom="6dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginBottom="12dp">
+
+                    <EditText
+                        android:id="@+id/etVehicle"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_weight="1"
+                        android:hint="Vehículo (opcional)"
+                        android:textColor="#FFFFFF"
+                        android:textColorHint="#777777"
+                        android:backgroundTint="#FF2E2E"
+                        android:inputType="textCapWords"
+                        android:layout_marginEnd="8dp" />
+
+                    <EditText
+                        android:id="@+id/etPlate"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_weight="0.8"
+                        android:hint="Placa (opcional)"
+                        android:textColor="#FFFFFF"
+                        android:textColorHint="#777777"
+                        android:backgroundTint="#FF2E2E"
+                        android:inputType="textCapCharacters" />
+                </LinearLayout>
+
+                <!-- Selector de Color de Acento (Temas estilo StradaOS) -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="COLOR DE ACENTO"
+                    android:textColor="#AAAAAA"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:layout_marginBottom="6dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginBottom="12dp">
+
+                    <Button
+                        android:id="@+id/btnColorRed"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_weight="1"
+                        android:text="ROJO"
+                        android:textSize="10sp"
+                        android:textColor="#FFFFFF"
+                        android:backgroundTint="#FF2E2E"
+                        android:layout_marginEnd="4dp" />
+
+                    <Button
+                        android:id="@+id/btnColorBlue"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_weight="1"
+                        android:text="COBALTO"
+                        android:textSize="10sp"
+                        android:textColor="#FFFFFF"
+                        android:backgroundTint="#2979FF"
+                        android:layout_marginEnd="4dp" />
+
+                    <Button
+                        android:id="@+id/btnColorGreen"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_weight="1"
+                        android:text="VERDE"
+                        android:textSize="10sp"
+                        android:textColor="#FFFFFF"
+                        android:backgroundTint="#1DB954"
+                        android:layout_marginEnd="4dp" />
+
+                    <Button
+                        android:id="@+id/btnColorAmber"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_weight="1"
+                        android:text="ÁMBAR"
+                        android:textSize="10sp"
+                        android:textColor="#000000"
+                        android:backgroundTint="#FFB300" />
+                </LinearLayout>
+
+                <!-- Estilo del Mapa -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="ESTILO DEL MAPA"
+                    android:textColor="#AAAAAA"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:layout_marginBottom="6dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginBottom="12dp">
+
+                    <Button
+                        android:id="@+id/btnMapLight"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_weight="1"
+                        android:text="CLARO (LIBERTY)"
+                        android:textSize="10sp"
+                        android:textColor="#FFFFFF"
+                        android:backgroundTint="#333333"
+                        android:layout_marginEnd="6dp" />
+
+                    <Button
+                        android:id="@+id/btnMapDark"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_weight="1"
+                        android:text="OSCURO (DARK)"
+                        android:textSize="10sp"
+                        android:textColor="#FFFFFF"
+                        android:backgroundTint="#1E1E1E" />
+                </LinearLayout>
+
+                <!-- Botón para configurar como Launcher predeterminado -->
+                <Button
+                    android:id="@+id/btnSetHomeLauncher"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:text="ESTABLECER COMO INICIO (LAUNCHER)"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:textColor="#FFFFFF"
+                    android:backgroundTint="#2B2B2B"
+                    android:layout_marginBottom="10dp" />
+
+                <!-- Guardar -->
+                <Button
+                    android:id="@+id/btnSaveProfile"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:text="GUARDAR Y VOLVER AL TABLERO"
+                    android:textColor="#FFFFFF"
+                    android:textStyle="bold"
+                    android:backgroundTint="#FF2E2E" />
+            </LinearLayout>
         </LinearLayout>
-    </LinearLayout>
+    </ScrollView>
 
 </FrameLayout>
